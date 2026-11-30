@@ -382,6 +382,7 @@ body{background-color:#f3f6fd;
 
 /* Can't wave summary */
 .cw-line{color:#c0392b;font-weight:600;}
+.ad-sub td.pk-a{color:#c0392b;} .ad-sub td.pk-b{color:#1e8449;white-space:normal;}
 .wc-t th.wc-r{white-space:normal;max-width:96px;}
 .wc-t th.n,.wc-t td.n{text-align:right;}
 .wc-n{background:none;border:0;padding:2px 4px;font:inherit;font-weight:700;cursor:pointer;color:var(--text);border-radius:4px;text-decoration:underline dotted;text-underline-offset:3px;}
@@ -2174,13 +2175,16 @@ function waveCheck(wb){
   for(const r of I.rows){ if(!r) continue; const a=s(r,I.ix("Article")); if(!a) continue; nL++;
     const st=s(r,I.ix("LPN Status")), lock=s(r,I.ix("LockCode")).toUpperCase(), loc=s(r,I.ix("Location")).toUpperCase();
     const cls=lock?"Locked ("+lock+")":loc.startsWith("X99")?"X99 location":st==="PendingPutaway"?"Pending putaway":(st==="Stored"||st==="Allocated")?"ok":"On a wave ("+st+")";
-    (INV.get(a)||INV.set(a,[]).get(a)).push({pk:s(r,I.ix("Pk")).toUpperCase(), cls, av:cellNum(r[I.ix("AvailReaches")]), al:cellNum(r[I.ix("AllocReaches")])}); }
+    (INV.get(a)||INV.set(a,[]).get(a)).push({pk:s(r,I.ix("Pk")).toUpperCase(), cls, av:cellNum(r[I.ix("AvailReaches")]), al:cellNum(r[I.ix("AllocReaches")]), re:cellNum(r[I.ix("Reaches")]), un:cellNum(r[I.ix("Units")])}); }
   const out=[];
   for(const x of AL.values()){
     const inv=INV.get(x.a)||[], same=inv.filter(l=>l.pk===x.pk), other=inv.filter(l=>l.pk!==x.pk);
     const W=same.filter(l=>l.cls==="ok").reduce((t,l)=>t+l.av,0), by={};
     for(const l of same) if(l.cls!=="ok"){ const v=l.cls.startsWith("On a wave")?l.al:l.av; if(v) by[l.cls]=(by[l.cls]||0)+v; }
     const oth=other.filter(l=>l.cls==="ok").reduce((t,l)=>t+l.av,0);
+    const pks={};   // every PK in the building for this article: available reaches, and how much of it could wave
+    for(const l of inv){ const g=pks[l.pk]=pks[l.pk]||{av:0,ok:0,un:0}; g.av+=l.av; if(l.cls==="ok") g.ok+=l.av;
+      if(l.re>0) g.un+=Math.round(l.un*l.av/l.re); }   // units on the available reaches
     let reason="";
     if(W<x.D){
       const sumP=p=>Object.entries(by).filter(([k])=>k.startsWith(p)).reduce((t,[,v])=>t+v,0);
@@ -2191,8 +2195,8 @@ function waveCheck(wb){
       // the unwaved report itself says there was enough unblocked inventory, but the inventory tab doesn't show it
       if(x.ub>=x.D&&(reason==="No inventory"||reason==="Already on a wave")) reason="Reports don't match";
     }
-    const detail=Object.entries(by).sort().map(([k,v])=>k+" "+fmt(v)).concat(oth?[`Other PK ${fmt(oth)} waveable`]:[]).join(" · ");
-    out.push({a:x.a,pk:x.pk,desc:x.desc,D:x.D,Un:x.Un,W:Math.min(W,x.D),dt:x.dt,du:x.du,fc:x.fc,lt:x.lt,pw:x.pw,reason,detail});
+    const detail=Object.entries(by).sort().map(([k,v])=>k+" "+fmt(v)).concat(oth?[`Other PK (${Object.keys(pks).filter(k=>k!==x.pk&&pks[k].ok).join(", ")}) ${fmt(oth)} waveable`]:[]).join(" · ");
+    out.push({a:x.a,pk:x.pk,desc:x.desc,D:x.D,Un:x.Un,W:Math.min(W,x.D),dt:x.dt,du:x.du,fc:x.fc,lt:x.lt,pw:x.pw,pks,reason,detail});
   }
   return {articles:out, lpns:nL, tabs:[U.name,I.name]};
 }
@@ -2237,6 +2241,18 @@ function waveCheckSection(src,d){
     Inventory counts only in the allocated PK; locks, pending putaway, LPNs already on a wave (Pulled / OnTask) and X99 locations can't wave.${reasons.includes("Reports don't match")?" “Reports don't match” = the unwaved report shows unblocked inventory the inventory tab doesn't have.":""}</p></div>`;
   return h;
 }
+// PK mismatch: what PK is allocated vs what PKs are in the building, side by side.
+function pkTable(list,tv,tu){
+  const inB=x=>{ const ks=Object.keys(x.pks||{}).filter(k=>k!==x.pk&&x.pks[k].av>0).sort();
+    if(!ks.length) return x.pks?"Nothing in another PK":esc(x.detail||"");
+    return ks.map(k=>{ const g=x.pks[k], lk=g.av-g.ok; return `<b>${esc(k)}</b> ${fmt(g.av)} reaches${g.un?` &middot; ${fmt(g.un)} units${g.av?` (${fmt(Math.round(g.un/g.av))} per reach)`:""}`:""}${lk>0?` <span class="wc-d">(${fmt(lk)} locked or on a wave)</span>`:""}`; }).join("<br>"); };
+  return `<div class="sched-wrap" style="padding:0"><table class="sched-t ad-sub"><thead><tr><th>Article</th><th>Description</th><th>DT</th>
+    <th>Allocated PK</th><th class="n">Reaches</th><th class="n">Units</th><th>In the building</th></tr></thead>
+    <tbody>${list.map(g=>`<tr><td><b>${esc(g.x.a)}</b></td><td>${esc(g.x.desc)}</td><td>${esc([...g.dts].join(", "))}</td>
+      <td class="pk-a"><b>${esc(g.x.pk)}</b>${g.v?`<br><span class="wc-d">${fmt(Math.round(g.u/g.v))} units per reach</span>`:""}</td><td class="n">${fmt(g.v)}</td><td class="n">${fmt(g.u)}</td><td class="pk-b">${inB(g.x)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="4">Total</td><td class="n">${fmt(tv)}</td><td class="n">${fmt(tu)}</td><td></td></tr></tfoot></table></div>
+    <p class="modal-note" style="margin:8px 0 0">The PK has to match to wave. "In the building" is the article's available inventory in other PKs. Reaches in different PKs can hold different quantities, so compare units.</p>`;
+}
 function wcPop(src,dt,key){
   const wc=src.waveCheck, rows=[];
   for(const x of wc.articles){ if(key!=="can"&&x.reason!==key) continue; const sp=wcSplit(x);
@@ -2247,10 +2263,10 @@ function wcPop(src,dt,key){
   const m=document.createElement("div"), back=document.activeElement; m.className="modal-back"; m.id="wcModal";
   m.innerHTML=`<div class="modal ad-modal" role="dialog" aria-modal="true" aria-labelledby="wcTitle">
     <div class="modal-head"><h3 id="wcTitle">${esc(title)} <small>${fmt(list.length)} article${list.length===1?"":"s"} &middot; ${fmt(tv)} reaches</small></h3><button type="button" class="close" aria-label="Close">&times;</button></div>
-    <div class="sched-wrap" style="padding:0"><table class="sched-t ad-sub"><thead><tr><th>Article</th><th>Description</th><th>PK</th>${dt==="*"?"<th>DT</th>":""}<th class="n">Reaches</th><th class="n">Units</th>${key==="can"?"":"<th>What we found</th>"}</tr></thead>
+    ${key==="PK mismatch"?pkTable(list,tv,tu):`<div class="sched-wrap" style="padding:0"><table class="sched-t ad-sub"><thead><tr><th>Article</th><th>Description</th><th>PK</th>${dt==="*"?"<th>DT</th>":""}<th class="n">Reaches</th><th class="n">Units</th>${key==="can"?"":"<th>What we found</th>"}</tr></thead>
     <tbody>${list.map(g=>`<tr><td><b>${esc(g.x.a)}</b></td><td>${esc(g.x.desc)}</td><td>${esc(g.x.pk)}</td>${dt==="*"?`<td>${esc([...g.dts].join(", "))}</td>`:""}
       <td class="n">${fmt(g.v)}</td><td class="n">${fmt(g.u)}</td>${key==="can"?"":`<td class="wc-d">${esc(g.x.detail||(key==="No inventory"?"Not in the inventory tab":"—"))}</td>`}</tr>`).join("")}</tbody>
-    <tfoot><tr><td colspan="${dt==="*"?4:3}">Total</td><td class="n">${fmt(tv)}</td><td class="n">${fmt(tu)}</td>${key==="can"?"":"<td></td>"}</tr></tfoot></table></div></div>`;
+    <tfoot><tr><td colspan="${dt==="*"?4:3}">Total</td><td class="n">${fmt(tv)}</td><td class="n">${fmt(tu)}</td>${key==="can"?"":"<td></td>"}</tr></tfoot></table></div>`}</div>`;
   const close=()=>{ m.remove(); document.removeEventListener("keydown",k_); if(back&&back.focus) back.focus(); };
   const k_=e=>{ if(e.key==="Escape") close(); };
   m.onclick=e=>{ if(e.target===m) close(); }; m.querySelector(".close").onclick=close;
@@ -2415,9 +2431,9 @@ async function loadDropped(files){
     if(!k){ dropLog.push({name:f.name, ok:false, what:"couldn't tell what this file is; use the buttons"}); continue; }
     let what=KIND_NAME[k];
     if(k==="unwaved"){
-      const m=MORNING[current]&&MORNING[current].unwaved, a=fileStamp(m&&m.file), b=fileStamp(f.name);
-      if(m&&a&&b&&a.date===b.date&&b.hhmm>a.hhmm){ await loadUnwavedPostFile(f); what="after-wave unwaved report (morning report already loaded)"; }
-      else await loadUnwavedFile(f);
+      await loadUnwavedFile(f);
+      const P=MORNING[current]&&MORNING[current].unwavedPost; if(P&&P.file===f.name) what="after-wave unwaved report (ran later than the morning report)";
+      else what="morning unwaved report";
     } else if(k==="scorecard") await loadScorecardFile(f); else await loadScheduleFile(f);
     dropLog.push({name:f.name, ok:true, what});
   }
@@ -2450,7 +2466,10 @@ async function loadUnwavedPostFile(f){
     if(!(canWrite&&mdb)) throw new Error("You need edit access to load files.");
     const d=current, st=fileStamp(f.name);
     if(st&&st.date!==d) throw new Error(`This report was run on ${shortDate(st.date)}. Switch WIP Entry to that date first.`);
-    const wbk=XLSX.read(await f.arrayBuffer(),{type:"array"}), r=parseUnwaved(wbk); r.waveCheck=waveCheck(wbk);
+    // run earlier than the morning report already loaded? Then it's the real morning report.
+    const m0=amUW[d]||(MORNING[d]&&MORNING[d].unwaved);
+    if(m0&&runLater(fileStamp(m0.file),st)) return loadUnwavedFile(f);
+    const wbk=XLSX.read(await f.arrayBuffer(),{type:"array"}), r=parseUnwaved(wbk); r.storage=parseOpenLoc(wbk); r.waveCheck=waveCheck(wbk);
     const body=JSON.parse(JSON.stringify({...r, file:f.name, runAt:st?st.time:null, loadedAt:new Date().toISOString()}));
     await FB.write("morning/"+d+"/unwavedPost", body);
     MORNING[d]={...(MORNING[d]||{}), unwavedPost:body};
@@ -2458,18 +2477,38 @@ async function loadUnwavedPostFile(f){
     render();
   }catch(err){ toast("Couldn't load "+f.name+". "+err.message,12000); }
 }
+// Morning vs after-wave is decided by the run time in the file name, not by the order the files are loaded:
+// the earlier run is the morning report (Current WIP), the later run is the after-wave report (Allocation tab).
+const runLater=(a,b)=>!!(a&&b&&a.date===b.date&&a.hhmm>b.hhmm);
 async function loadUnwavedFile(f){
   try{
     if(!window.XLSX) throw new Error("The spreadsheet reader didn't load. Check your connection and try again.");
+    const d=current, st=fileStamp(f.name), prev=amUW[d]||(MORNING[d]&&MORNING[d].unwaved), post=MORNING[d]&&MORNING[d].unwavedPost;
+    if(st&&st.date!==d) throw new Error(`This report was run on ${shortDate(st.date)}. Switch WIP Entry to that date first.`);
+    if(prev&&runLater(st,fileStamp(prev.file))) return loadUnwavedPostFile(f);   // later than the morning report: it's the after-wave report
     const wbk=XLSX.read(await f.arrayBuffer(),{type:"array"});
     const r=parseUnwaved(wbk); r.storage=parseOpenLoc(wbk); r.waveCheck=waveCheck(wbk);
-    const d=current;
-    amUW[d]={...r, file:f.name, loadedAt:new Date().toISOString()};
+    let nu={...r, file:f.name, loadedAt:new Date().toISOString()}, note="";
+    if(prev&&runLater(fileStamp(prev.file),st)){
+      // this one ran earlier than the report loaded as morning: that one moves to after-wave (unless a later after-wave is already loaded)
+      if(!post||runLater(fileStamp(prev.file),fileStamp(post.file))){
+        MORNING[d]={...(MORNING[d]||{}), unwavedPost:JSON.parse(JSON.stringify({...prev, runAt:fileStamp(prev.file).time}))};
+        note=` The ${fileStamp(prev.file).time} report loaded earlier is now the after-wave report.`;
+      }
+    } else if(!prev&&post&&runLater(st,fileStamp(post.file))){
+      // only an after-wave report so far, and it ran earlier than this one: it becomes the morning report and this one the after-wave
+      const was=post; MORNING[d]={...(MORNING[d]||{}), unwavedPost:JSON.parse(JSON.stringify({...nu, runAt:st.time}))};
+      nu={...was}; delete nu.runAt;
+      note=` The ${fileStamp(was.file).time} report is the morning report and this ${st.time} one is the after-wave report.`;
+    }
+    amUW[d]=nu; const r2=nu;
     delete amForm.ltcUnwaved; delete amForm.obUnwaved;
     markDraft(d);
-    toast(`Unwaved loaded: LTC ${fmt(r.ltcReaches)} reaches, outbound ${fmt(r.obReaches)} reaches`+(r.tt85?` (TT 85: LTC ${fmt(r.tt85.ltcReaches)}, outbound ${fmt(r.tt85.obReaches)})`:"")+(r.tt90?` (TT 90: LTC ${fmt(r.tt90.ltcReaches)}, outbound ${fmt(r.tt90.obReaches)})`:"")+"."+(r.storage?` Storage: ${fmt(r.storage.openSpots)} open pallet spots`+(r.storage.bad.length?`, ${r.storage.bad.length} bad location${r.storage.bad.length>1?"s":""} left out.`:"."):""),10000);
+    toast(`Morning unwaved loaded${fileStamp(r2.file)?" (run "+fileStamp(r2.file).time+")":""}: LTC ${fmt(r2.ltcReaches)} reaches, outbound ${fmt(r2.obReaches)} reaches.`+note
+      +(r2.storage?` Storage: ${fmt(r2.storage.openSpots)} open pallet spots`+(r2.storage.bad.length?`, ${r2.storage.bad.length} bad location${r2.storage.bad.length>1?"s":""} left out.`:"."):""),12000);
     amDate=d; render();
     await saveMorning();
+    if(note) toast("Saved."+note+" Current WIP uses the morning report; the Allocation tab uses the after-wave report.",12000);
   }catch(err){ toast("Couldn't load "+f.name+". "+err.message,12000); }
 }
 async function saveMorning(){
