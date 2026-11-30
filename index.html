@@ -371,6 +371,24 @@ body{background-color:#f3f6fd;
 .hrs-row.need .d{color:#c0392b;}
 .hrs-row.need .am-in{border-color:#e8a33d;background:#fff8ec;}
 .hrs-row.fut{opacity:.45;}
+
+/* After-wave unwaved report */
+.pw-box{margin-top:14px;padding-top:12px;border-top:1px dashed var(--card-border);}
+.pw-h{font-weight:800;font-size:13px;}
+.pw-src{font-size:13px;color:var(--text-dim);background:rgba(43,76,155,.06);border-radius:8px;padding:8px 12px;margin:0 0 10px;}
+.pw-was{font-size:11px;color:var(--text-dim);font-weight:600;}
+.ad-t td.pw-delta{white-space:nowrap;color:var(--text-dim);font-size:12px;}
+.pw-new{color:#c0392b;font-weight:700;}
+
+/* Can't wave summary */
+.cw-line{color:#c0392b;font-weight:600;}
+.wc-t th.wc-r{white-space:normal;max-width:96px;}
+.wc-t th.n,.wc-t td.n{text-align:right;}
+.wc-n{background:none;border:0;padding:2px 4px;font:inherit;font-weight:700;cursor:pointer;color:var(--text);border-radius:4px;text-decoration:underline dotted;text-underline-offset:3px;}
+.wc-n.ok{color:#1e8449;} .wc-n.bad{color:#c0392b;}
+.wc-n:hover,.wc-n:focus-visible{background:rgba(43,76,155,.1);}
+.wc-t tfoot .wc-n{font-weight:800;}
+.wc-d{white-space:normal!important;min-width:200px;font-size:12px;color:var(--text-dim);}
 </style>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -965,7 +983,7 @@ function wirePP(){
 // by Date Created, each date opening to its DT and TT breakdown; then the oldest allocations typed on WIP Entry.
 let allocPop=null;
 function renderAllocTab(box){
-  const d=current, doc=MORNING[d]||{}, uw=doc.unwaved, F=doc.form||{}, od=uw&&uw.oldDate;
+  const d=current, doc=MORNING[d]||{}, am=doc.unwaved, post=doc.unwavedPost, uw=post||am, F=doc.form||{}, od=uw&&uw.oldDate, od0=post&&am&&am.oldDate;
   const FC="#6f9be0", LT="#2fbf71", AC="#e8a33d";
   const day=x=>parseIso(x).toLocaleDateString("en-US",{month:"numeric",day:"numeric",year:"numeric"});
   const age=x=>{ const n=Math.round((parseIso(d)-parseIso(x))/864e5); return n<=0?"today":n===1?"1 day":n+" days"; };
@@ -973,12 +991,15 @@ function renderAllocTab(box){
   const sum=rs=>rs.reduce((t,r)=>({fr:t.fr+r.fr,fu:t.fu+r.fu,lr:t.lr+r.lr,lu:t.lu+r.lu,n:t.n+(r.n||0)}),{fr:0,fu:0,lr:0,lu:0,n:0});
   // TT 85 and TT 90 from the morning's unwaved report.
   const units=x=>x==null?"":`<b>${fmt(x)}</b> units`;
-  const ttSec=(color,title,t,missing)=>deptHead(color,title)+deptGrid(t
-    ?[kpiCard(color,"LTC",fmt(t.ltcReaches),"reaches",units(t.ltcUnits)),kpiCard(color,"Outbound",fmt(t.obReaches),"reaches",units(t.obUnits)),
-      kpiCard(color,"Total",fmt(t.ltcReaches+t.obReaches),"reaches",units(t.ltcUnits+t.obUnits))]
+  const was=(t0,k)=>post&&t0?`<br><span class="pw-was">Morning: ${fmt(k==="t"?t0.ltcReaches+t0.obReaches:t0[k])}</span>`:"";
+  const ttSec=(color,title,t,missing,t0)=>deptHead(color,title)+deptGrid(t
+    ?[kpiCard(color,"LTC",fmt(t.ltcReaches),"reaches",units(t.ltcUnits)+was(t0,"ltcReaches")),kpiCard(color,"Outbound",fmt(t.obReaches),"reaches",units(t.obUnits)+was(t0,"obReaches")),
+      kpiCard(color,"Total",fmt(t.ltcReaches+t.obReaches),"reaches",units(t.ltcUnits+t.obUnits)+was(t0,"t"))]
     :[kpiCard(color,"LTC","&mdash;","",missing),kpiCard(color,"Outbound","&mdash;","",""),kpiCard(color,"Total","&mdash;","","")],3);
   const miss=k=>uw&&!uw.legacy?"Load the report again to add TT "+k:"Unwaved report not loaded";
-  let html=ttSec("#e8a33d","TT 85 unwaved",uw&&uw.tt85,miss("85"))+ttSec("#e2231a","TT 90 unwaved",uw&&uw.tt90,miss("90"));
+  const srcLine=post?`<div class="pw-src">Showing the <b>after-wave report</b>${post.runAt?` run <b>${esc(post.runAt)}</b>`:""} &middot; morning numbers shown small for comparison. Current WIP uses the morning report.</div>`
+    :am?`<div class="pw-src">Showing the <b>morning report</b>${fileStamp(am.file)?` run <b>${esc(fileStamp(am.file).time)}</b>`:""}. Load the after-wave report on WIP Entry (Oldest allocation card) to update this tab after the wave.</div>`:"";
+  let html=srcLine+waveCheckSection(uw,d)+ttSec("#e8a33d","TT 85 unwaved",uw&&uw.tt85,miss("85"),am&&am.tt85)+ttSec("#e2231a","TT 90 unwaved",uw&&uw.tt90,miss("90"),am&&am.tt90);
   if(!od){
     html+=deptHead(AC,"Old date allocations")+`<div class="empty"><h3>No old date allocations for ${shortDate(d)}</h3>
       <p>${uw&&!uw.legacy?"The unwaved report for this day was loaded before this view existed, or it has no Old Date Allocations tab. Load it again on WIP Entry.":"Load this morning's unwaved report on WIP Entry to fill this tab."}</p></div>`;
@@ -989,6 +1010,14 @@ function renderAllocTab(box){
       kpiCard(FC,"FC",fmt(T.fr),"reaches",`<b>${fmt(T.fu)}</b> units`),
       kpiCard(LT,"LTC",fmt(T.lr),"reaches",`<b>${fmt(T.lu)}</b> units`),
       kpiCard("#a78bfa","Articles",fmt(od.articles),"",`on ${dates.length} old date${dates.length===1?"":"s"}`)],4);
+    const mTot=k=>od0?od0.rows.filter(r=>r.d===k).reduce((t,r)=>t+r.fr+r.lr,0):0;
+    const T0=od0?od0.rows.reduce((t,r)=>t+r.fr+r.lr,0):0;
+    const gone=od0?[...new Set(od0.rows.map(r=>r.d))].filter(k=>!rows.some(r=>r.d===k)).sort():[];
+    const mSplit=k=>od0.rows.filter(r=>r.d===k).reduce((t,r)=>({fr:t.fr+r.fr,lr:t.lr+r.lr}),{fr:0,lr:0});
+    const since=(k,now)=>{ if(!od0.rows.some(r=>r.d===k)) return '<span class="pw-new">new</span>';
+      const m=mTot(k); if(m!==now) return `${fmt(m)} &rarr; ${fmt(now)}`;
+      const a=mSplit(k), b=dayTot(k);   // same total but moved between FC and LTC
+      return (a.fr!==b.fr)?`FC ${fmt(a.fr)} &rarr; ${fmt(b.fr)} &middot; LTC ${fmt(a.lr)} &rarr; ${fmt(b.lr)}`:"no change"; };
     const dayTot=k=>{ const x=sum(rows.filter(r=>r.d===k)); if(od.dateArticles&&od.dateArticles[k]!=null) x.n=od.dateArticles[k]; return x; };
     allocPop=k=>{
       const x=dayTot(k), m=document.createElement("div"), back=document.activeElement;
@@ -1018,15 +1047,17 @@ function renderAllocTab(box){
         </table></div>`;
     };
     html+=`<div class="kpi alloc-sum" style="--kpi-accent:${AC}"><div class="sched-wrap" style="padding:0"><table class="sched-t ad-t">
-      <thead><tr><th>Date Created</th><th>Age</th><th class="n">FC reaches</th><th class="n">FC units</th><th class="n">LTC reaches</th><th class="n">LTC units</th><th class="n">Articles</th><th></th></tr></thead><tbody>
+      <thead><tr><th>Date Created</th><th>Age</th><th class="n">FC reaches</th><th class="n">FC units</th><th class="n">LTC reaches</th><th class="n">LTC units</th><th class="n">Articles</th>${od0?'<th class="n">Since morning</th>':""}<th></th></tr></thead><tbody>
       ${dates.map(k=>{ const x=dayTot(k);
         return `<tr class="ad-row" data-ad="${k}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Open ${day(k)} by DT and TT"><td><b>${day(k)}</b></td><td>${age(k)}</td>
           <td class="n">${z(x.fr)}</td><td class="n">${z(x.fu)}</td><td class="n">${z(x.lr)}</td><td class="n">${z(x.lu)}</td><td class="n">${z(x.n)}</td>
-          <td class="chev">View &rsaquo;</td></tr>`; }).join("")}
-      </tbody><tfoot><tr><td colspan="2">Total</td><td class="n">${fmt(T.fr)}</td><td class="n">${fmt(T.fu)}</td><td class="n">${fmt(T.lr)}</td><td class="n">${fmt(T.lu)}</td><td class="n">${fmt(od.articles)}</td><td></td></tr></tfoot></table></div>
+          ${od0?`<td class="n pw-delta">${since(k,x.fr+x.lr)}</td>`:""}<td class="chev">View &rsaquo;</td></tr>`; }).join("")}
+      </tbody><tfoot><tr><td colspan="2">Total</td><td class="n">${fmt(T.fr)}</td><td class="n">${fmt(T.fu)}</td><td class="n">${fmt(T.lr)}</td><td class="n">${fmt(T.lu)}</td><td class="n">${fmt(od.articles)}</td>${od0?`<td class="n pw-delta">${fmt(T0)} &rarr; ${fmt(T.fr+T.lr)}</td>`:""}<td></td></tr></tfoot></table></div>
+      ${gone.length?`<p class="modal-note" style="margin:8px 0 0"><b>Cleared since the morning report:</b> ${gone.map(k=>`${day(k)} (${fmt(mTot(k))} reaches)`).join(", ")}.</p>`:""}
       <p class="modal-note" style="margin:10px 0 0">Tap a date to open it by DT and TT. FC = FC reaches for every DT except NCV. LTC = LTC reaches + NCV FC reaches.${od.hasTT?"":" This report's Old Date Allocations tab has no TT column, so TT shows as —."}${uw.file?` From ${esc(uw.file)}.`:""}</p></div>`;
   }
   box.innerHTML=html+allocSection(F,d);
+  box.querySelectorAll("[data-wc]").forEach(b=>b.onclick=()=>{ const [dt,key]=b.dataset.wc.split("|"); wcPop(uw,dt,key); });
   box.querySelectorAll("[data-ad]").forEach(tr=>{ const go=()=>allocPop&&allocPop(tr.dataset.ad);
     tr.onclick=go; tr.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } }; });
 }
@@ -1861,6 +1892,8 @@ function renderMorning(box,entry){
     const grid=(cards,cols)=>`<section class="kpi-grid three dept-grid" style="--cols:${cols||4}">${cards.join("")}</section>`;
     const ttSum=k=>{ const t=uw&&uw["tt"+k]; return t?[fmt(t.ltcReaches+t.obReaches),units(t.ltcUnits+t.obUnits)]:[D,""]; };
     const head=(color,name,sub)=>`<h3 class="dept-h" style="--dept:${color}">${name}${sub?`<small>${sub}</small>`:""}</h3>`;
+    // can't wave (from the inventory tab in the same unwaved report), shown under each unwaved number
+    const cw=uw&&cantWave(uw.waveCheck), cwLine=v=>v==null?"":`<br><span class="cw-line">Can't wave: <b>${fmt(v)}</b></span>`;
     const l85=tt("85","ltcReaches","ltcUnits"), l90=tt("90","ltcReaches","ltcUnits"), o85=tt("85","obReaches","obUnits"), o90=tt("90","obReaches","obUnits");
     const pick=`1st: <b>${n0(F.vet1)}</b> vet / <b>${n0(F.trn1)}</b> trainee &middot; 2nd: <b>${n0(F.vet2)}</b> / <b>${n0(F.trn2)}</b>`;
     const pickers=[F.vet1,F.trn1,F.vet2,F.trn2].some(x=>num(x)!=null)?fmt(nz(F.vet1)+nz(F.trn1)+nz(F.vet2)+nz(F.trn2)):D;
@@ -1880,15 +1913,15 @@ function renderMorning(box,entry){
     kc(LT,"Total WIP",cc("ltcTotal"),"reaches",`<span data-c="ltcTotalU">${D}</span> units &middot; <b data-c="ltcDays">${D}</b> days of WIP`),
     kc(LT,"Goal today",cc("ltcGoal"),"reaches",`1st <b data-c="ltcGoal1">${D}</b> &middot; 2nd <b data-c="ltcGoal2">${D}</b>`),
     kc(LT,"Reaches waved @ EOS",A.ltcCarry==null?D:fmt(A.ltcCarry),"",[units(A.ltcCarryUnits),a?sh(a.ltcShift):""].filter(Boolean).join(" &middot; ")),
-    kc(LT,"Unwaved",uw&&uw.ltcReaches!=null?fmt(uw.ltcReaches):D,"",uw?units(uw.ltcUnits)+(uw.pwp&&uw.pwp.ltcReaches?" &middot; not counting PWP":""):"Unwaved report not loaded"),
+    kc(LT,"Unwaved",uw&&uw.ltcReaches!=null?fmt(uw.ltcReaches):D,"",uw?units(uw.ltcUnits)+(uw.pwp&&uw.pwp.ltcReaches?" &middot; not counting PWP":"")+cwLine(cw&&cw.ltc):"Unwaved report not loaded"),
     kc(LT,"Pickers",pickers,"",pick)])}
   ${head(OB,"Outbound")}
   ${grid([
     kc(OB,"Total WIP",cc("obTotal"),"reaches",`<span data-c="obTotalU">${D}</span> units &middot; <b data-c="obDays">${D}</b> days of WIP`),
     kc(OB,"Capacity today",cc("obCap"),"cartons",`Sorter <b data-c="sorterCap">${D}</b> &middot; label slap <b data-c="lsCap">${D}</b>`),
     kc(OB,"Carryover to pick",A.obCarry==null?D:fmt(A.obCarry),"",`Waved <b>${A.obWaved==null?D:fmt(A.obWaved)}</b> &middot; DZ <b>${A.obDz==null?D:fmt(A.obDz)}</b> &middot; Stat 30 <b>${A.obStat==null?D:fmt(A.obStat)}</b>`),
-    kc(OB,"Unwaved",uw&&uw.obReaches!=null?fmt(uw.obReaches):D,"",uw?units(uw.obUnits)+(uw.pwp?" &middot; not counting PWP":""):"Unwaved report not loaded"),
-    ...(uw&&uw.pwp?[kc("#a78bfa","PWP unwaved",fmt(uw.pwp.ltcReaches+uw.pwp.obReaches),"reaches",units(uw.pwp.ltcUnits+uw.pwp.obUnits)+" &middot; not in Total WIP")]:[]),
+    kc(OB,"Unwaved",uw&&uw.obReaches!=null?fmt(uw.obReaches):D,"",uw?units(uw.obUnits)+(uw.pwp?" &middot; not counting PWP":"")+cwLine(cw&&cw.ob):"Unwaved report not loaded"),
+    ...(uw&&uw.pwp?[kc("#a78bfa","PWP unwaved",fmt(uw.pwp.ltcReaches+uw.pwp.obReaches),"reaches",units(uw.pwp.ltcUnits+uw.pwp.obUnits)+" &middot; not in Total WIP"+cwLine(cw&&cw.pwp))]:[]),
     kc(OB,"Cartons to label slap",z0(F.lsCartons),"",`<b>${z0(F.lsTeams)}</b> teams &times; <b>${z0(F.lsHours)}</b> hrs &middot; loads ready <b>${z0(F.lsLoadsReady)}</b>`),
     notes(OB,"Load concerns",[["",F.lsConcerns]])])}
   ${schedSection(d,F)}`;
@@ -1945,6 +1978,7 @@ function renderMorning(box,entry){
     <div class="ecol">
     <div class="am-card" style="--acc:#e2231a"><h3>Oldest allocation</h3>
       ${allocEditor()}
+      ${postWaveBox(d)}
     </div>
     </div>
   </div>`;
@@ -1954,6 +1988,8 @@ function renderMorning(box,entry){
     if(/^hrs_/.test(f)){ const row=el.closest(".hrs-row"); if(row&&num(el.value)>0) row.classList.remove("need"); updateComputed(); }
   }));
   wireAlloc(box);
+  { const pb=document.getElementById("pwBtn"), pi=document.getElementById("pwIn");
+    if(pb&&pi){ pb.onclick=()=>pi.click(); pi.addEventListener("change",async e=>{ const f=e.target.files[0]; e.target.value=""; if(f) await loadUnwavedPostFile(f); }); } }
   { const hp=document.getElementById("hrsPrev"), hn=document.getElementById("hrsNow");
     if(hp) hp.onclick=()=>{ hrsBack++; render(); };
     if(hn) hn.onclick=()=>{ hrsBack=0; render(); }; }
@@ -1969,6 +2005,14 @@ function renderMorning(box,entry){
 // Oldest allocation: one line per allocation (Date Created, DT, Reason), with Add row / remove.
 function allocRows(f){ const a=(f&&f.oldestAlloc)||[]; return (Array.isArray(a)?a:Object.values(a)).filter(Boolean); }
 const allocFilled=r=>r&&[r.date,r.dt,r.reason].some(x=>x!=null&&String(x).trim()!=="");
+function postWaveBox(d){
+  const p=MORNING[d]&&MORNING[d].unwavedPost, dis=(canWrite===false||!mdb)?" disabled":"";
+  return `<div class="pw-box"><div class="pw-h">After-wave unwaved report</div>
+    <p class="modal-note" style="margin:2px 0 8px">${p?`Loaded: <b>${esc(p.file||"report")}</b>${p.runAt?` (run ${esc(p.runAt)})`:""}. The Allocation tab uses it; Current WIP keeps the morning report.`
+      :"Not loaded yet. Load the report run after the morning wave so the Allocation tab shows what is still unwaved. Current WIP keeps the morning report."}</p>
+    <button type="button" class="btn primary" id="pwBtn"${dis}>${p?"Replace after-wave report":"Load after-wave unwaved report"}</button>
+    <input type="file" id="pwIn" accept=".xlsx,.xlsm,.xls" hidden></div>`;
+}
 function allocEditor(){
   const rows=allocRows(amForm), list=rows.length?rows:[{}], dis=(canWrite===false||!mdb)?" disabled":"";
   return `<div class="alloc" role="table" aria-label="Oldest allocations">
@@ -2104,6 +2148,115 @@ function uwSplit(t){ return {ltcReaches:t.lr+t.nr, ltcUnits:t.lu+t.nu, obReaches
 function uwAdd(t,dt,fr,fu,lr,lu){ t.fr+=fr; t.fu+=fu; t.lr+=lr; t.lu+=lu; if(dt==="NCV"){ t.nr+=fr; t.nu+=fu; } }
 const uwZero=()=>({fr:0,fu:0,lr:0,lu:0,nr:0,nu:0});
 const cellNum=v=>typeof v==="number"?v:0;
+// ---- Can we wave it? Compares the unwaved detail with the inventory tab in the same report ----
+// Per article + allocated PK: inventory counts only if the PK matches. Waveable = Stored, or Allocated with reaches still
+// available, no lock code, not in an X99 location. Locks, pending putaway, Pulled/OnTask and X99 stop a wave.
+const WC_REASONS=["No inventory","PK mismatch","Locked","Pending putaway","Already on a wave","X99 location","Reports don't match"];
+function waveCheck(wb){
+  const grab=need=>{ for(const name of wb.SheetNames){
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null});
+    const hr=rows.findIndex((r,i)=>i<5&&r&&need.every(k=>r.some(c=>String(c??"").trim()===k)));
+    if(hr>=0){ const h=rows[hr].map(c=>String(c??"").trim()); return {name, rows:rows.slice(hr+1), ix:k=>h.indexOf(k)}; } } return null; };
+  const U=grab(["Article","Pk","DT","TotalReaches"]), I=grab(["LPN Status","Article","AvailReaches"]);
+  if(!U||!I) return null;
+  const s=(r,i)=>i<0?"":String(r[i]??"").trim();
+  const AL=new Map();
+  for(const r of U.rows){ if(!r) continue; const a=s(r,U.ix("Article")); if(!a) continue;
+    const pk=s(r,U.ix("Pk")).toUpperCase(), dt=s(r,U.ix("DT")).toUpperCase()||"?", k=a+"|"+pk;
+    const x=AL.get(k)||{a,pk,desc:s(r,U.ix("Description")),D:0,Un:0,ub:cellNum(r[U.ix("UnblockedReaches")]),dt:{},du:{},fc:0,lt:0,pw:0};
+    const re=cellNum(r[U.ix("TotalReaches")]), un=cellNum(r[U.ix("TotalUnits")]);
+    x.D+=re; x.Un+=un; x.dt[dt]=(x.dt[dt]||0)+re; x.du[dt]=(x.du[dt]||0)+un;
+    // Outbound = FC reaches on every DT except NCV; LTC = LTC reaches + NCV; PWP (TT 50 / 55) kept apart like on Current WIP
+    const tt=s(r,U.ix("TT")), fr=cellNum(r[U.ix("FCReaches")]), lr=cellNum(r[U.ix("LTCReaches")]);
+    if(tt==="50"||tt==="55") x.pw+=fr+lr; else if(dt==="NCV") x.lt+=fr+lr; else { x.fc+=fr; x.lt+=lr; }
+    AL.set(k,x); }
+  const INV=new Map(); let nL=0;
+  for(const r of I.rows){ if(!r) continue; const a=s(r,I.ix("Article")); if(!a) continue; nL++;
+    const st=s(r,I.ix("LPN Status")), lock=s(r,I.ix("LockCode")).toUpperCase(), loc=s(r,I.ix("Location")).toUpperCase();
+    const cls=lock?"Locked ("+lock+")":loc.startsWith("X99")?"X99 location":st==="PendingPutaway"?"Pending putaway":(st==="Stored"||st==="Allocated")?"ok":"On a wave ("+st+")";
+    (INV.get(a)||INV.set(a,[]).get(a)).push({pk:s(r,I.ix("Pk")).toUpperCase(), cls, av:cellNum(r[I.ix("AvailReaches")]), al:cellNum(r[I.ix("AllocReaches")])}); }
+  const out=[];
+  for(const x of AL.values()){
+    const inv=INV.get(x.a)||[], same=inv.filter(l=>l.pk===x.pk), other=inv.filter(l=>l.pk!==x.pk);
+    const W=same.filter(l=>l.cls==="ok").reduce((t,l)=>t+l.av,0), by={};
+    for(const l of same) if(l.cls!=="ok"){ const v=l.cls.startsWith("On a wave")?l.al:l.av; if(v) by[l.cls]=(by[l.cls]||0)+v; }
+    const oth=other.filter(l=>l.cls==="ok").reduce((t,l)=>t+l.av,0);
+    let reason="";
+    if(W<x.D){
+      const sumP=p=>Object.entries(by).filter(([k])=>k.startsWith(p)).reduce((t,[,v])=>t+v,0);
+      if(!same.length&&other.length) reason="PK mismatch";
+      else if(!inv.length) reason="No inventory";
+      else { const c=[[sumP("Locked"),"Locked"],[sumP("Pending"),"Pending putaway"],[sumP("On a wave"),"Already on a wave"],[sumP("X99"),"X99 location"]].filter(c=>c[0]>0).sort((a,b)=>b[0]-a[0]);
+        reason=c.length?c[0][1]:(oth>0?"PK mismatch":"No inventory"); }
+      // the unwaved report itself says there was enough unblocked inventory, but the inventory tab doesn't show it
+      if(x.ub>=x.D&&(reason==="No inventory"||reason==="Already on a wave")) reason="Reports don't match";
+    }
+    const detail=Object.entries(by).sort().map(([k,v])=>k+" "+fmt(v)).concat(oth?[`Other PK ${fmt(oth)} waveable`]:[]).join(" · ");
+    out.push({a:x.a,pk:x.pk,desc:x.desc,D:x.D,Un:x.Un,W:Math.min(W,x.D),dt:x.dt,du:x.du,fc:x.fc,lt:x.lt,pw:x.pw,reason,detail});
+  }
+  return {articles:out, lpns:nL, tabs:[U.name,I.name]};
+}
+// Reaches by DT: can wave, and what can't wave by reason. A partly-covered article splits by DT in proportion.
+// Reaches that can't wave, split like Current WIP: outbound, LTC and PWP.
+function cantWave(wc){
+  if(!wc) return null; const t={ob:0,ltc:0,pwp:0};
+  for(const x of wc.articles){ if(!x.reason||!x.D||x.fc==null) continue; const f=1-x.W/x.D;
+    t.ob+=Math.round(x.fc*f); t.ltc+=Math.round(x.lt*f); t.pwp+=Math.round(x.pw*f); }
+  return t;
+}
+function wcSplit(x){ const f=x.D?x.W/x.D:0, r={};
+  for(const dt in x.dt){ const can=x.reason?Math.round(x.dt[dt]*f):x.dt[dt]; r[dt]={can, cant:x.dt[dt]-can, u:x.du[dt]||0}; } return r; }
+function waveCheckSection(src,d){
+  const wc=src&&src.waveCheck, AC="#2b4c9b";
+  if(!wc) return deptHead(AC,"Can't wave summary")+`<div class="empty"><h3>No inventory in this report</h3>
+    <p>${src?"This unwaved report has no inventory tab. Once the report includes the inventory pull, this shows what can and can't wave.":"Load the unwaved report on WIP Entry."}</p></div>`;
+  const dts={}, tot={can:0}, cnt={can:0}; const add=(o,k,v)=>o[k]=(o[k]||0)+v;
+  for(const x of wc.articles){ const sp=wcSplit(x);
+    if(x.W>0) cnt.can++; if(x.reason) add(cnt,x.reason,1);
+    for(const dt in sp){ const o=dts[dt]=dts[dt]||{all:0,can:0}; o.all+=sp[dt].can+sp[dt].cant; o.can+=sp[dt].can; tot.can+=sp[dt].can;
+      if(x.reason&&sp[dt].cant){ add(o,x.reason,sp[dt].cant); add(tot,x.reason,sp[dt].cant); } } }
+  const reasons=WC_REASONS.filter(r=>tot[r]>0), cantT=reasons.reduce((t,r)=>t+tot[r],0), allT=tot.can+cantT;
+  const dtList=Object.keys(dts).sort((a,b)=>dts[b].all-dts[a].all);
+  const cell=(v,dt,key,cls)=>v?`<button type="button" class="wc-n${cls?" "+cls:""}" data-wc="${esc(dt)}|${esc(key)}">${fmt(v)}</button>`:'<span class="zero">0</span>';
+  const nArt=wc.articles.length, nCant=wc.articles.filter(x=>x.reason).length;
+  const cw=cantWave(wc);
+  let h=deptHead("#e2231a","Can't wave summary")+deptGrid([
+    kpiCard("#e2231a","Can't wave",fmt(cantT),"reaches",`<b>${fmt(nCant)}</b> article${nCant===1?"":"s"}`+(allT?` &middot; ${Math.round(cantT/allT*100)}% of ${fmt(allT)} allocated`:"")),
+    kpiCard("#6f9be0","Outbound",fmt(cw.ob),"reaches","can't wave"),
+    kpiCard("#2fbf71","LTC",fmt(cw.ltc),"reaches","can't wave"),
+    ...(cw.pwp?[kpiCard("#a78bfa","PWP",fmt(cw.pwp),"reaches","can't wave")]:[])],cw.pwp?4:3);
+  if(!reasons.length) return h+`<div class="empty"><h3>Everything allocated can wave</h3><p>Nothing on this report is blocked by inventory.</p></div>`;
+  const dtC=dtList.filter(dt=>reasons.some(r=>dts[dt][r]));
+  h+=`<div class="kpi alloc-sum" style="--kpi-accent:${AC}"><div class="sched-wrap" style="padding:0"><table class="sched-t wc-t">
+    <thead><tr><th>DT</th><th class="n">Can't wave</th>${reasons.map(r=>`<th class="n wc-r">${esc(r)}</th>`).join("")}</tr></thead>
+    <tbody>${dtC.map(dt=>{ const c=reasons.reduce((t,r)=>t+(dts[dt][r]||0),0);
+      return `<tr><td><b>${esc(dt)}</b></td><td class="n"><b>${fmt(c)}</b></td>${reasons.map(r=>`<td class="n">${cell(dts[dt][r]||0,dt,r,"bad")}</td>`).join("")}</tr>`; }).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td class="n">${fmt(cantT)}</td>${reasons.map(r=>`<td class="n">${cell(tot[r],"*",r,"bad")}</td>`).join("")}</tr></tfoot>
+    </table></div>
+    <p class="modal-note" style="margin:10px 0 0">Unwaved reaches that can't wave, checked against the inventory tab in the same report (${fmt(wc.lpns)} LPNs), by DT and reason. Tap a number to see the articles.
+    Inventory counts only in the allocated PK; locks, pending putaway, LPNs already on a wave (Pulled / OnTask) and X99 locations can't wave.${reasons.includes("Reports don't match")?" “Reports don't match” = the unwaved report shows unblocked inventory the inventory tab doesn't have.":""}</p></div>`;
+  return h;
+}
+function wcPop(src,dt,key){
+  const wc=src.waveCheck, rows=[];
+  for(const x of wc.articles){ if(key!=="can"&&x.reason!==key) continue; const sp=wcSplit(x);
+    for(const t in sp){ if(dt!=="*"&&t!==dt) continue; const v=key==="can"?sp[t].can:sp[t].cant; if(v>0) rows.push({x,t,v,u:Math.round(sp[t].u*v/((sp[t].can+sp[t].cant)||1))}); } }
+  const agg=new Map(); for(const r of rows){ const k=r.x.a+"|"+r.x.pk; const g=agg.get(k)||{x:r.x,v:0,u:0,dts:new Set()}; g.v+=r.v; g.u+=r.u; g.dts.add(r.t); agg.set(k,g); }
+  const list=[...agg.values()].sort((a,b)=>b.v-a.v), tv=list.reduce((t,g)=>t+g.v,0), tu=list.reduce((t,g)=>t+g.u,0);
+  const title=(key==="can"?"Can wave":"Can't wave: "+key)+(dt==="*"?"":` · DT ${dt}`);
+  const m=document.createElement("div"), back=document.activeElement; m.className="modal-back"; m.id="wcModal";
+  m.innerHTML=`<div class="modal ad-modal" role="dialog" aria-modal="true" aria-labelledby="wcTitle">
+    <div class="modal-head"><h3 id="wcTitle">${esc(title)} <small>${fmt(list.length)} article${list.length===1?"":"s"} &middot; ${fmt(tv)} reaches</small></h3><button type="button" class="close" aria-label="Close">&times;</button></div>
+    <div class="sched-wrap" style="padding:0"><table class="sched-t ad-sub"><thead><tr><th>Article</th><th>Description</th><th>PK</th>${dt==="*"?"<th>DT</th>":""}<th class="n">Reaches</th><th class="n">Units</th>${key==="can"?"":"<th>What we found</th>"}</tr></thead>
+    <tbody>${list.map(g=>`<tr><td><b>${esc(g.x.a)}</b></td><td>${esc(g.x.desc)}</td><td>${esc(g.x.pk)}</td>${dt==="*"?`<td>${esc([...g.dts].join(", "))}</td>`:""}
+      <td class="n">${fmt(g.v)}</td><td class="n">${fmt(g.u)}</td>${key==="can"?"":`<td class="wc-d">${esc(g.x.detail||(key==="No inventory"?"Not in the inventory tab":"—"))}</td>`}</tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="${dt==="*"?4:3}">Total</td><td class="n">${fmt(tv)}</td><td class="n">${fmt(tu)}</td>${key==="can"?"":"<td></td>"}</tr></tfoot></table></div></div>`;
+  const close=()=>{ m.remove(); document.removeEventListener("keydown",k_); if(back&&back.focus) back.focus(); };
+  const k_=e=>{ if(e.key==="Escape") close(); };
+  m.onclick=e=>{ if(e.target===m) close(); }; m.querySelector(".close").onclick=close;
+  document.addEventListener("keydown",k_); document.body.appendChild(m); m.querySelector(".close").focus();
+}
+
 function parseUnwaved(wb){
   // 1) the detail rows (qryUnwavedDetail / Sheet1): exact column names
   for(const name of wb.SheetNames){
@@ -2260,8 +2413,13 @@ async function loadDropped(files){
   list.sort((a,b)=>(order[a[0]]??9)-(order[b[0]]??9));
   for(const [k,f] of list){
     if(!k){ dropLog.push({name:f.name, ok:false, what:"couldn't tell what this file is; use the buttons"}); continue; }
-    if(k==="scorecard") await loadScorecardFile(f); else if(k==="unwaved") await loadUnwavedFile(f); else await loadScheduleFile(f);
-    dropLog.push({name:f.name, ok:true, what:KIND_NAME[k]});
+    let what=KIND_NAME[k];
+    if(k==="unwaved"){
+      const m=MORNING[current]&&MORNING[current].unwaved, a=fileStamp(m&&m.file), b=fileStamp(f.name);
+      if(m&&a&&b&&a.date===b.date&&b.hhmm>a.hhmm){ await loadUnwavedPostFile(f); what="after-wave unwaved report (morning report already loaded)"; }
+      else await loadUnwavedFile(f);
+    } else if(k==="scorecard") await loadScorecardFile(f); else await loadScheduleFile(f);
+    dropLog.push({name:f.name, ok:true, what});
   }
   if(tab==="ame") render();
 }
@@ -2278,11 +2436,33 @@ window.addEventListener("drop",async e=>{
   await loadDropped([...e.dataTransfer.files]);
 });
 // --- 3. unwaved loader ---
+// File names from the report script look like "Unwaved Detail 2026-11-25 0457": date and run time.
+function fileStamp(name){
+  const m=String(name||"").match(/(\d{4})-(\d{2})-(\d{2})[ _]+(\d{2})(\d{2})/); if(!m) return null;
+  const h=+m[4], mi=m[5];
+  return {date:`${m[1]}-${m[2]}-${m[3]}`, hhmm:m[4]+mi, time:`${h%12||12}:${mi} ${h<12?"AM":"PM"}`};
+}
+// After-wave unwaved report: same file as the morning one, run later in the day. Saved on its own
+// (morning/<date>/unwavedPost) so Current WIP keeps the start-of-shift report; only the Allocation tab uses it.
+async function loadUnwavedPostFile(f){
+  try{
+    if(!window.XLSX) throw new Error("The spreadsheet reader didn't load. Check your connection and try again.");
+    if(!(canWrite&&mdb)) throw new Error("You need edit access to load files.");
+    const d=current, st=fileStamp(f.name);
+    if(st&&st.date!==d) throw new Error(`This report was run on ${shortDate(st.date)}. Switch WIP Entry to that date first.`);
+    const wbk=XLSX.read(await f.arrayBuffer(),{type:"array"}), r=parseUnwaved(wbk); r.waveCheck=waveCheck(wbk);
+    const body=JSON.parse(JSON.stringify({...r, file:f.name, runAt:st?st.time:null, loadedAt:new Date().toISOString()}));
+    await FB.write("morning/"+d+"/unwavedPost", body);
+    MORNING[d]={...(MORNING[d]||{}), unwavedPost:body};
+    toast(`After-wave report loaded${st?" (run "+st.time+")":""}: the Allocation tab now uses it. Current WIP keeps the morning report.`,9000);
+    render();
+  }catch(err){ toast("Couldn't load "+f.name+". "+err.message,12000); }
+}
 async function loadUnwavedFile(f){
   try{
     if(!window.XLSX) throw new Error("The spreadsheet reader didn't load. Check your connection and try again.");
     const wbk=XLSX.read(await f.arrayBuffer(),{type:"array"});
-    const r=parseUnwaved(wbk); r.storage=parseOpenLoc(wbk);
+    const r=parseUnwaved(wbk); r.storage=parseOpenLoc(wbk); r.waveCheck=waveCheck(wbk);
     const d=current;
     amUW[d]={...r, file:f.name, loadedAt:new Date().toISOString()};
     delete amForm.ltcUnwaved; delete amForm.obUnwaved;
@@ -2302,6 +2482,7 @@ async function saveMorning(){
   const a=autoFor(d), sa=MORNING[d]&&MORNING[d].auto, best=(sa&&(!a||sa.src>a.src))?sa:a;
   if(best) body.auto=best;
   const uw=amUW[d]||(MORNING[d]&&MORNING[d].unwaved); if(uw) body.unwaved=uw;
+  if(MORNING[d]&&MORNING[d].unwavedPost) body.unwavedPost=MORNING[d].unwavedPost;
   try{ const id=muser?await muser.id():null; if(id) body.savedBy=id; }catch(e){}
   amSaving=true; const btn=document.getElementById("amSave"); if(btn) btn.disabled=true;
   const go=()=>mdb.doc("morning/"+d).set(body);
@@ -2352,7 +2533,7 @@ window.addEventListener("fb-auth",e=>{
     DATA={}; MORNING={}; SOURCE=""; ABSENT=[]; SCHED=null; SETTINGS={}; try{ localStorage.removeItem(STORE_KEY); }catch(err){}
     amDate=null; render(); showAuth("signin"); return;
   }
-  FB.update({["users/"+fbUser.uid+"/email"]:fbUser.email,["users/"+fbUser.uid+"/name"]:fbUser.name,["users/"+fbUser.uid+"/lastSignIn"]:new Date().toISOString()}).catch(()=>{});
+  FB.write("users/"+fbUser.uid,{email:fbUser.email, name:fbUser.name, lastSignIn:new Date().toISOString()}).catch(()=>{});
   fbOff.push(FB.listen("tabs/"+fbUser.uid, v=>{ myTabs=v&&typeof v==="object"&&Object.keys(v).length?v:null; applyTabs(); }, ()=>{}));
   fbOff.push(FB.listen("access/"+fbUser.uid, role=>{
     myRole=role;
@@ -2563,7 +2744,7 @@ document.getElementById("signupForm").addEventListener("submit",async e=>{
   try{
     const u=await FB.signUp(email,p1,name);
     const at=new Date().toISOString();
-    await FB.update({["users/"+u.uid+"/email"]:u.email,["users/"+u.uid+"/name"]:name,["users/"+u.uid+"/lastSignIn"]:at}).catch(()=>{});
+    await FB.write("users/"+u.uid,{email:u.email, name, lastSignIn:at}).catch(()=>{});
     await FB.write("requests/"+u.uid,{email:u.email, name, at}).catch(()=>{});
     if(fbUser&&fbUser.uid===u.uid) fbUser.name=name;
     document.getElementById("suPass").value=""; document.getElementById("suPass2").value=""; msg.textContent="";
