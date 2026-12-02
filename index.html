@@ -1400,6 +1400,15 @@ function flashModel(d){
     cols:[["Day","text"],["Picking hrs","d1"],["Dept hrs","d1"],["Units","int"],["Reaches","int"],["Cartons","int"],["UPC","d1"],["UPH (dept hrs)","d1"],["Picking RPH","d1"],["Dept RPH","d1"],["RPC","d2"]],
     rows:lt, total:["Week",tPH,tDH,tU,tR,tC,fdiv(tU,tC),fdiv(tU,tDH),fdiv(tR,tPH),fdiv(tR,tDH),fdiv(tR,tC)],
     note:"Both shifts combined. Dept hours = picking + support hours. Week rates are week totals divided by week hours or cartons."});
+  // Daily hours and LTC rates (the old flash's "Daily LTC hrs / UPC / RPH / RPC / Daily OB hrs" table), Sunday to Saturday
+  const dh=all.map(x=>{ const r=DATA[x]||{}, lh=fadd(r.lhr1,r.lhr2), oh=fadd(r.oh1,r.oh2), u=T(x,"units"), re=T(x,"reach"), c=T(x,"lcart"), ph=fadd(r.h1,r.h2);
+    return [parseIso(x).toLocaleDateString("en-US",{weekday:"long"}), lh||null, fdiv(u,c), fdiv(re,ph), fdiv(re,c), oh||null]; });
+  const dS=(i)=>fadd(...dh.map(r=>r[i]));
+  const wk=days.reduce((t,x)=>{ const r=DATA[x]||{}; return {u:t.u+(T(x,"units")||0), re:t.re+(T(x,"reach")||0), c:t.c+(T(x,"lcart")||0), ph:t.ph+(fadd(r.h1,r.h2)||0)}; },{u:0,re:0,c:0,ph:0});
+  S.push({key:"dhr", title:"Daily hours and LTC rates", color:"#e8a33d",
+    cols:[["Day","text"],["Daily LTC hrs","h"],["UPC","d2"],["RPH","d2"],["RPC","d2"],["Daily OB hrs","h"]],
+    rows:dh, total:["Total",dS(1),fdiv(wk.u,wk.c),fdiv(wk.re,wk.ph),fdiv(wk.re,wk.c),dS(5)],
+    note:"Daily LTC hrs = LTFC 1st + 2nd Hours Worked; Daily OB hrs = OB 1st + 2nd Hours Worked (how long each shift ran, from the scorecard). UPC = LTC units \u00f7 cartons, RPH = reaches \u00f7 picking hours, RPC = reaches \u00f7 cartons. The total row is week totals divided, not an average of the days."});
   // Sorter recap
   const so=days.map(x=>{ const s=T(x,"ob"), n=T(x,"nd"), r=T(x,"rc"); return [dayName(x),s,n,fdiv(n,s,100),r,fdiv(r,s,100)]; });
   const sS=sum(so,1), sN=sum(so,2), sR=sum(so,4);
@@ -1419,7 +1428,7 @@ function flashModel(d){
     ["LTFC reaches picked",sum(ob,5),"int"],["Cartons invoiced",sum(ob,11),"int"],["Trailers unloaded",sum(ib,5),"int"],["Pallets putaway",sum(ib,7),"int"],["UPH",fdiv(uU,uH),"d1"]];
   return {week:w, days, sections:S, kpis, goal:g, uph:up, snap};
 }
-const ffmt=(v,t)=>v==null||!isFinite(v)?"—":t==="int"?fmt(v):t==="d1"?fmt(v,1):t==="d2"?fmt(v,2):t==="pct"?fmt(v,2)+"%":esc(String(v));
+const ffmt=(v,t)=>v==null||!isFinite(v)?"—":t==="h"?fmt(v,v%1?2:0):t==="int"?fmt(v):t==="d1"?fmt(v,1):t==="d2"?fmt(v,2):t==="pct"?fmt(v,2)+"%":esc(String(v));
 function renderFlash(box){
   const M=flashModel(current), w=M.week, D="—";
   const anyData=M.days.some(x=>DATA[x]);
@@ -1513,7 +1522,7 @@ async function flashExport(M){
       pageSetup:{orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.3,footer:.3}}});
     const NAVY="FF1F2A5C", BLUE="FF2B4C9B", LIGHT="FFEEF2FB", LINE="FFC9D3EA", W=12;
     ws.columns=[{width:16},...Array.from({length:W-1},()=>({width:14}))];
-    const NF={int:"#,##0", d1:"#,##0.0", d2:"0.00", pct:"0.00%"};
+    const NF={int:"#,##0", d1:"#,##0.0", d2:"0.00", pct:"0.00%", h:"General"};
     let r=1;
     ws.mergeCells(r,1,r,W); Object.assign(ws.getCell(r,1),{value:"CEVA Daily Report – Bath & Body Works Flash"});
     ws.getCell(r,1).font={bold:true,size:16,color:{argb:"FFFFFFFF"}}; ws.getCell(r,1).fill={type:"pattern",pattern:"solid",fgColor:{argb:NAVY}};
@@ -1634,6 +1643,7 @@ const ROWS = {
   t1:/^LTFC 1st Total Hours$/i,    t2:/^LTFC 2nd Total Hours$/i,
   o1:/^OB 1st Cartons Sorted$/i,   o2:/^OB 2nd Cartons Sorted$/i,
   oh1:/^OB 1st (# )?Hours Worked$/i, oh2:/^OB 2nd (# )?Hours Worked$/i,
+  lhr1:/^LTFC 1st (# )?Hours (Worked|of Work)$/i, lhr2:/^LTFC 2nd (# )?Hours (Worked|of Work)$/i,   // how long each LTC shift ran
   i1:/^OB 1st Cartons Invoiced$/i, i2:/^OB 2nd Cartons Invoiced$/i,
   s1:/^OB 1st Cartons Label Slapped$/i, s2:/^OB 2nd Cartons Label Slapped$/i,
   ou1:/^OB 1st FC Units Picked$/i, ou2:/^OB 2nd FC Units Picked$/i,
