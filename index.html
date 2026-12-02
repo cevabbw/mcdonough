@@ -499,14 +499,12 @@ onAuthStateChanged(auth, u => window.dispatchEvent(new CustomEvent("fb-auth", {
   <section class="charts-grid" id="chartsSum">
     <div class="chart-card wide">
       <h3>Daily totals</h3>
-      <div class="note">Both shifts combined, 30 days ending on the selected date. Click a point to open that day.</div>
       <div class="chart-holder" style="height:320px"><canvas id="sumChart"></canvas></div>
     </div>
   </section>
   <section class="charts-grid" id="chartsIb" hidden>
     <div class="chart-card wide">
       <h3>Trailers to process by day</h3>
-      <div class="note">Live unloads and other trailers (drops) scheduled the day before.</div>
       <div class="chart-holder"><canvas id="tprChart"></canvas></div>
     </div>
     <div class="chart-card">
@@ -516,12 +514,10 @@ onAuthStateChanged(auth, u => window.dispatchEvent(new CustomEvent("fb-auth", {
     </div>
     <div class="chart-card">
       <h3>Pallets received vs. putaway by day</h3>
-      <div class="note">Both shifts combined. Putaway above received means the floor is catching up.</div>
       <div class="chart-holder"><canvas id="pairChart"></canvas></div>
     </div>
     <div class="chart-card wide">
       <h3>Open PO issues by day</h3>
-      <div class="note">End-of-day count. Lower is better.</div>
       <div class="chart-holder"><canvas id="poChart"></canvas></div>
     </div>
   </section>
@@ -543,12 +539,10 @@ onAuthStateChanged(auth, u => window.dispatchEvent(new CustomEvent("fb-auth", {
     </div>
     <div class="chart-card wide">
       <h3>Reaches per picking hour by day</h3>
-      <div class="note">Reaches picked divided by picking hours. The combined line weights each shift by its hours.</div>
       <div class="chart-holder"><canvas id="rphChart"></canvas></div>
     </div>
     <div class="chart-card wide">
       <h3>Reaches per dept hour by day</h3>
-      <div class="note">Reaches picked divided by dept hours (picking + support).</div>
       <div class="chart-holder"><canvas id="drphChart"></canvas></div>
     </div>
   </section>
@@ -570,22 +564,18 @@ onAuthStateChanged(auth, u => window.dispatchEvent(new CustomEvent("fb-auth", {
     </div>
     <div class="chart-card">
       <h3>Cartons sorted per hour by day</h3>
-      <div class="note">Cartons sorted divided by hours worked. The combined line weights each shift by its hours.</div>
       <div class="chart-holder"><canvas id="cphChart"></canvas></div>
     </div>
     <div class="chart-card wide">
       <h3>Cartons label slapped</h3>
-      <div class="note">Days in the last 30 with label slapping. This doesn't happen every day.</div>
       <div class="chart-holder"><canvas id="slapChart"></canvas></div>
     </div>
     <div class="chart-card">
       <h3>No demand % by day</h3>
-      <div class="note">No demand divided by cartons sorted. Lower is better.</div>
       <div class="chart-holder"><canvas id="ndpChart"></canvas></div>
     </div>
     <div class="chart-card">
       <h3>Recirc % by day</h3>
-      <div class="note">Recircs divided by cartons sorted. Lower is better.</div>
       <div class="chart-holder"><canvas id="rcpChart"></canvas></div>
     </div>
   </section>
@@ -737,7 +727,9 @@ function deriveData(){
   const ds=sortedDates();
   for(let i=0;i<ds.length;i++){
     const r=DATA[ds[i]]; delete r._lv; delete r._ot;
-    for(let j=i-1;j>=0;j--){ const p=DATA[ds[j]]; if(p.ap1!=null||p.dr1!=null){ if(ds[j]>=prevWorkday(ds[i])){ if(p.ap1!=null) r._lv=p.ap1; if(p.dr1!=null) r._ot=p.dr1; } break; } }
+    if(r.lhr1===0) delete r.lhr1; if(r.lhr2===0) delete r.lhr2;   // blank shift-hours formulas saved as 0
+    if(!Object.keys(r).length){ delete DATA[ds[i]]; continue; }
+    for(let j=i-1;j>=0;j--){ const p=DATA[ds[j]]; if(!p) continue; if(p.ap1!=null||p.dr1!=null){ if(ds[j]>=prevWorkday(ds[i])){ if(p.ap1!=null) r._lv=p.ap1; if(p.dr1!=null) r._ot=p.dr1; } break; } }
   }
 }
 const TAB_NAMES = {flash:"flash", stor:"storage", users:"users", am:"WIP", ame:"WIP", sum:"recap", ib:"inbound", ltfc:"LTFC", ob:"outbound"};
@@ -855,7 +847,7 @@ function drill(bk){
 function chartNote(){
   const by={day:"By day",week:"By week",month:"By month",year:"By year"}[gran];
   const span=isMulti()?rangeLabel():({day:"30 days",week:"12 weeks",month:"12 months",year:"all years"}[gran]+" ending "+shortDate(current));
-  return `${by}, ${span}. Click a ${gran} to open it.`;
+  return `${by}, ${span}`;
 }
 
 function prevWithData(s,m){
@@ -902,7 +894,7 @@ function card(key,compact){
   if(m.alt){ const tr=rateOf(rec,m.num,m.alt); extra=`<div class="extra">Using total hours (picking + support): <b>${fmt(tr,1)}</b> RPH</div>`; }
   return `<div class="kpi" style="--kpi-accent:${m.color}">
     <div class="label">${compact&&m.sumName?m.sumName:m.name}</div>
-    <div class="formula">${m.formula}</div>
+
     <div class="value">${t==null?"\u2014":fmt(t,dec)}<span class="unit">${m.unit}</span></div>
     ${extra}
     ${compact||m.single?"":`<div class="shifts">${shiftBox("1st shift",C1,a,1)}${shiftBox("2nd shift",C2,b,2)}</div>`}
@@ -944,7 +936,7 @@ function renderStorage(box){
     kpiCard(S,"% full",pct==null?D:pct.toFixed(1),pct==null?"":"%",pp>0?`<b>${fmt(filled)}</b> of <b>${fmt(pp)}</b> pallet positions filled`:"Set the total pallet positions below"),
     kpiCard(S,"Open pallet spots",fmt(st.openSpots),"","Haz room, reserve rack and floor"),
     kpiCard(S,"Open locations",fmt(st.openLocs),"",st.other&&st.other.locs?`Includes <b>${fmt(st.other.locs)}</b> outside these groups`:""),
-    kpiCard(BAD,"Bad locations",fmt(bad.length),"",bad.length?"Left out of every number. Send to IT to remove.":"None today")],4);
+    kpiCard(BAD,"Bad locations",fmt(bad.length),"",bad.length?"Left out of every number.":"None today")],4);
   html+=deptHead(H,"Haz room <small>A00–A06</small>")+deptGrid([
     kpiCard(H,"Open locations",fmt(st.haz.locs),"",top(st.haz)),
     kpiCard(H,"Top level",fmt(st.haz.top),"","Ends in 60L or 60R")],2);
@@ -998,8 +990,8 @@ function renderAllocTab(box){
       kpiCard(color,"Total",fmt(t.ltcReaches+t.obReaches),"reaches",units(t.ltcUnits+t.obUnits)+was(t0,"t"))]
     :[kpiCard(color,"LTC","&mdash;","",missing),kpiCard(color,"Outbound","&mdash;","",""),kpiCard(color,"Total","&mdash;","","")],3);
   const miss=k=>uw&&!uw.legacy?"Load the report again to add TT "+k:"Unwaved report not loaded";
-  const srcLine=post?`<div class="pw-src">Showing the <b>after-wave report</b>${post.runAt?` run <b>${esc(post.runAt)}</b>`:""} &middot; morning numbers shown small for comparison. Current WIP uses the morning report.</div>`
-    :am?`<div class="pw-src">Showing the <b>morning report</b>${fileStamp(am.file)?` run <b>${esc(fileStamp(am.file).time)}</b>`:""}. Load the after-wave report on WIP Entry (Oldest allocation card) to update this tab after the wave.</div>`:"";
+  const srcLine=post?`<div class="pw-src">After-wave report${post.runAt?` &middot; <b>${esc(post.runAt)}</b>`:""}</div>`
+    :am?`<div class="pw-src">Morning report${fileStamp(am.file)?` &middot; <b>${esc(fileStamp(am.file).time)}</b>`:""}</div>`:"";
   let html=srcLine+waveCheckSection(uw,d)+ttSec("#e8a33d","TT 85 unwaved",uw&&uw.tt85,miss("85"),am&&am.tt85)+ttSec("#e2231a","TT 90 unwaved",uw&&uw.tt90,miss("90"),am&&am.tt90);
   if(!od){
     html+=deptHead(AC,"Old date allocations")+`<div class="empty"><h3>No old date allocations for ${shortDate(d)}</h3>
@@ -1028,7 +1020,7 @@ function renderAllocTab(box){
         <div class="ad-chips"><div><span>FC</span><b>${fmt(x.fr)}</b> reaches &middot; ${fmt(x.fu)} units</div>
           <div><span>LTC</span><b>${fmt(x.lr)}</b> reaches &middot; ${fmt(x.lu)} units</div><div><span>Articles</span><b>${fmt(x.n)}</b></div></div>
         ${detail(k)}
-        <p class="modal-note" style="margin:10px 0 0">FC = FC reaches for every DT except NCV. LTC = LTC reaches + NCV FC reaches.</p></div>`;
+</div>`;
       const close=()=>{ m.remove(); document.removeEventListener("keydown",esc_); if(back&&back.focus) back.focus(); };
       const esc_=e=>{ if(e.key==="Escape") close(); };
       m.onclick=e=>{ if(e.target===m) close(); };
@@ -1055,7 +1047,7 @@ function renderAllocTab(box){
           ${od0?`<td class="n pw-delta">${since(k,x.fr+x.lr)}</td>`:""}<td class="chev">View &rsaquo;</td></tr>`; }).join("")}
       </tbody><tfoot><tr><td colspan="2">Total</td><td class="n">${fmt(T.fr)}</td><td class="n">${fmt(T.fu)}</td><td class="n">${fmt(T.lr)}</td><td class="n">${fmt(T.lu)}</td><td class="n">${fmt(od.articles)}</td>${od0?`<td class="n pw-delta">${fmt(T0)} &rarr; ${fmt(T.fr+T.lr)}</td>`:""}<td></td></tr></tfoot></table></div>
       ${gone.length?`<p class="modal-note" style="margin:8px 0 0"><b>Cleared since the morning report:</b> ${gone.map(k=>`${day(k)} (${fmt(mTot(k))} reaches)`).join(", ")}.</p>`:""}
-      <p class="modal-note" style="margin:10px 0 0">Tap a date to open it by DT and TT. FC = FC reaches for every DT except NCV. LTC = LTC reaches + NCV FC reaches.${od.hasTT?"":" This report's Old Date Allocations tab has no TT column, so TT shows as —."}${uw.file?` From ${esc(uw.file)}.`:""}</p></div>`;
+      </div>`;
   }
   box.innerHTML=html+allocSection(F,d);
   box.querySelectorAll("[data-wc]").forEach(b=>b.onclick=()=>{ const [dt,key]=b.dataset.wc.split("|"); wcPop(uw,dt,key); });
@@ -1345,7 +1337,7 @@ function render(){
     else if(tab==="ltfc"){ renderChart("reachChart","reach"); renderChart("unitChart","units"); renderChart("lcartChart","lcart"); renderChart("rphChart","rph"); renderChart("drphChart","drph"); }
     else if(tab==="ob"){ renderChart("obChart","ob"); renderChart("obuChart","obu"); renderChart("invChart","inv"); renderChart("cphChart","cph"); renderChart("slapChart","slap"); renderChart("ndpChart","ndp"); renderChart("rcpChart","rcp"); }
   }
-  document.getElementById("foot").textContent=(SOURCE&&!["users","am","stor","alloc"].includes(tab))?"Source: "+SOURCE+". Blank cells count as not entered, not zero.":"";
+  document.getElementById("foot").textContent="";
 }
 
 // ---- Flash: weekly (Sunday–Saturday) high-level summary for the customer, with an Excel export ----
@@ -1405,10 +1397,7 @@ function flashModel(d){
     return [parseIso(x).toLocaleDateString("en-US",{weekday:"long"}), lh||null, fdiv(u,c), fdiv(re,ph), fdiv(re,c), oh||null]; });
   const dS=(i)=>fadd(...dh.map(r=>r[i]));
   const wk=days.reduce((t,x)=>{ const r=DATA[x]||{}; return {u:t.u+(T(x,"units")||0), re:t.re+(T(x,"reach")||0), c:t.c+(T(x,"lcart")||0), ph:t.ph+(fadd(r.h1,r.h2)||0)}; },{u:0,re:0,c:0,ph:0});
-  S.push({key:"dhr", title:"Daily hours and LTC rates", color:"#e8a33d",
-    cols:[["Day","text"],["Daily LTC hrs","h"],["UPC","d2"],["RPH","d2"],["RPC","d2"],["Daily OB hrs","h"]],
-    rows:dh, total:["Total",dS(1),fdiv(wk.u,wk.c),fdiv(wk.re,wk.ph),fdiv(wk.re,wk.c),dS(5)],
-    note:"Daily LTC hrs = LTFC 1st + 2nd Hours Worked; Daily OB hrs = OB 1st + 2nd Hours Worked (how long each shift ran, from the scorecard). UPC = LTC units \u00f7 cartons, RPH = reaches \u00f7 picking hours, RPC = reaches \u00f7 cartons. The total row is week totals divided, not an average of the days."});
+  const dhAt=x=>dh[all.indexOf(x)];
   // Sorter recap
   const so=days.map(x=>{ const s=T(x,"ob"), n=T(x,"nd"), r=T(x,"rc"); return [dayName(x),s,n,fdiv(n,s,100),r,fdiv(r,s,100)]; });
   const sS=sum(so,1), sN=sum(so,2), sR=sum(so,4);
@@ -1417,12 +1406,12 @@ function flashModel(d){
     rows:so, total:["Week",sS,sN,fdiv(sN,sS,100),sR,fdiv(sR,sS,100)], note:"1st + 2nd shift added together as a true daily total."});
   // UPH
   const g=uphGoal();
-  const up=days.map(x=>{ const h=hoursFor(x), u=ob[days.indexOf(x)][8], c=ob[days.indexOf(x)][7]; return [dayName(x),h,u,c,fdiv(u,h),fdiv(c,h)]; });
+  const up=days.map(x=>{ const h=hoursFor(x), u=ob[days.indexOf(x)][8], c=ob[days.indexOf(x)][7], q=dhAt(x); return [dayName(x),h,u,c,fdiv(u,h),fdiv(c,h),q[1],q[2],q[3],q[4],q[5]]; });
   const withH=up.filter(r=>r[1]>0), uH=sum(withH,1), uU=sum(withH,2), uC=sum(withH,3);
-  S.push({key:"uph", title:"UPH", color:"#2fbf71",
-    cols:[["Day","text"],["Hours worked","d1"],["Total units","int"],["Total cartons","int"],["UPH","d1"],["CPH","d1"]],
-    rows:up, total:["Week",uH,uU,uC,fdiv(uU,uH),fdiv(uC,uH)],
-    note:`Goal: ${fmt(g)} UPH. Hours worked are typed on WIP Entry the next morning. The week row only counts days with hours entered.`});
+  S.push({key:"uph", title:"UPH and daily hours", color:"#2fbf71",
+    cols:[["Day","text"],["Hours worked","d1"],["Total units","int"],["Total cartons","int"],["UPH","d1"],["CPH","d1"],["Daily LTC hrs","h"],["UPC","d2"],["RPH","d2"],["RPC","d2"],["Daily OB hrs","h"]],
+    rows:up, total:["Week",uH,uU,uC,fdiv(uU,uH),fdiv(uC,uH),dS(1),fdiv(wk.u,wk.c),fdiv(wk.re,wk.ph),fdiv(wk.re,wk.c),dS(5)],
+    note:`Goal: ${fmt(g)} UPH. Hours worked (labor hours) are typed on WIP Entry; the UPH and CPH week row only counts days with hours entered. Daily LTC hrs and Daily OB hrs are how long each shift ran (LTFC / OB 1st + 2nd Hours Worked on the scorecard). UPC = LTC units \u00f7 cartons, RPH = LTC reaches \u00f7 picking hours, RPC = LTC reaches \u00f7 cartons.`});
   // Headline numbers
   const kpis=[["Cartons sorted",sum(ob,1),"int"],["Total units picked",sum(ob,8),"int"],["Total cartons picked",sum(ob,7),"int"],
     ["LTFC reaches picked",sum(ob,5),"int"],["Cartons invoiced",sum(ob,11),"int"],["Trailers unloaded",sum(ib,5),"int"],["Pallets putaway",sum(ib,7),"int"],["UPH",fdiv(uU,uH),"d1"]];
@@ -1452,7 +1441,7 @@ function renderFlash(box){
       <thead><tr>${s.cols.map(([h,t])=>`<th${num_(t)?' class="n"':""}>${esc(h)}</th>`).join("")}</tr></thead>
       <tbody>${s.rows.map(r=>`<tr>${r.map((v,i)=>`<td${num_(s.cols[i][1])?' class="n"':""}>${i===0?`<b>${esc(v)}</b>`:ffmt(v,s.cols[i][1])}</td>`).join("")}</tr>`).join("")}</tbody>
       ${s.total?`<tfoot><tr>${s.total.map((v,i)=>`<td${num_(s.cols[i][1])?' class="n"':""}>${i===0?esc(v):ffmt(v,s.cols[i][1])}</td>`).join("")}</tr></tfoot>`:""}
-      </table></div><p class="modal-note fl-note">${esc(s.note)}</p></div>`;
+      </table></div></div>`;
   }
   box.innerHTML=html;
   wireFlash(M);
@@ -1567,12 +1556,8 @@ async function flashExport(M){
         r++; };
       s.rows.forEach((v,i)=>put(v,false,i%2===1));
       if(s.total) put(s.total,true);
-      ws.mergeCells(r,1,r,W); const n=ws.getCell(r,1); n.value=s.note; n.font={italic:true,size:9,color:{argb:"FF6B7A99"}};
-      n.alignment={wrapText:true,vertical:"top"}; ws.getRow(r).height=s.note.length>150?28:16; r+=2;
+      r+=1;
     }
-    ws.mergeCells(r,1,r,W);
-    ws.getCell(r,1).value="Source: BBW Scorecard"+(SOURCE?" ("+SOURCE+")":"")+", WIP Entry and the unwaved report. Exported "+new Date().toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"})+".";
-    ws.getCell(r,1).font={size:8,color:{argb:"FF8A96B0"}};
     const buf=await wb.xlsx.writeBuffer();
     const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
     a.download="CEVA Flash report WE "+weLabel(M.week.end)+".xlsx"; document.body.appendChild(a); a.click(); a.remove();
@@ -1729,7 +1714,7 @@ function parseWorkbook(buf){
     for(const k in found){ const v=rows[found[k]][c];
       if(DATE_ROWS.includes(k)){ // 0 (or a 0 shown as a 1900 date) means nothing open
         if(v===0||(v instanceof Date&&v.getFullYear()<1950)) rec[k]=0; else { const dv=cellIso(v); if(dv) rec[k]=dv; } }
-      else if(typeof v==="number") rec[k]=v; }
+      else if(typeof v==="number"&&!(v===0&&(k==="lhr1"||k==="lhr2"))) rec[k]=v; }   // a 0 in the shift-hours rows is a blank formula, not a day worked
     for(const s of ["1","2"]) if(rec["h"+s]==null) delete rec["t"+s];
     if(Object.keys(rec).some(k=>k[0]!=="t" && (!EOS_KEYS.includes(k) || rec[k]>0))) out[key]=rec;
   }
@@ -2247,8 +2232,7 @@ function waveCheckSection(src,d){
       return `<tr><td><b>${esc(dt)}</b></td><td class="n"><b>${fmt(c)}</b></td>${reasons.map(r=>`<td class="n">${cell(dts[dt][r]||0,dt,r,"bad")}</td>`).join("")}</tr>`; }).join("")}</tbody>
     <tfoot><tr><td>Total</td><td class="n">${fmt(cantT)}</td>${reasons.map(r=>`<td class="n">${cell(tot[r],"*",r,"bad")}</td>`).join("")}</tr></tfoot>
     </table></div>
-    <p class="modal-note" style="margin:10px 0 0">Unwaved reaches that can't wave, checked against the inventory tab in the same report (${fmt(wc.lpns)} LPNs), by DT and reason. Tap a number to see the articles.
-    Inventory counts only in the allocated PK; locks, pending putaway, LPNs already on a wave (Pulled / OnTask) and X99 locations can't wave.${reasons.includes("Reports don't match")?" “Reports don't match” = the unwaved report shows unblocked inventory the inventory tab doesn't have.":""}</p></div>`;
+    </div>`;
   return h;
 }
 // PK mismatch: what PK is allocated vs what PKs are in the building, side by side.
@@ -2261,7 +2245,7 @@ function pkTable(list,tv,tu){
     <tbody>${list.map(g=>`<tr><td><b>${esc(g.x.a)}</b></td><td>${esc(g.x.desc)}</td><td>${esc([...g.dts].join(", "))}</td>
       <td class="pk-a"><b>${esc(g.x.pk)}</b>${g.v?`<br><span class="wc-d">${fmt(Math.round(g.u/g.v))} units per reach</span>`:""}</td><td class="n">${fmt(g.v)}</td><td class="n">${fmt(g.u)}</td><td class="pk-b">${inB(g.x)}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td colspan="4">Total</td><td class="n">${fmt(tv)}</td><td class="n">${fmt(tu)}</td><td></td></tr></tfoot></table></div>
-    <p class="modal-note" style="margin:8px 0 0">The PK has to match to wave. "In the building" is the article's available inventory in other PKs. Reaches in different PKs can hold different quantities, so compare units.</p>`;
+`;
 }
 function wcPop(src,dt,key){
   const wc=src.waveCheck, rows=[];
