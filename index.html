@@ -1223,6 +1223,7 @@ function missingHourDays(d){
 // Total units picked = LTC units picked + outbound units picked. UPH = total units / hours worked.
 // ---- UPH notes: why a day's UPH missed (admins only; stored at notes/uph/<date>, which only admins can read) ----
 const isAdmin=()=>myRole==="admin";
+const UPH_NOTES_ON=false;   // UPH notes are built but switched off; set to true to show them to admins
 function uphNoteCell(d,uph){
   const n=UPHNOTES[d], miss=uph!=null&&uph<uphGoal();
   if(n&&n.t) return `<span class="un-t">${esc(n.t)}</span> <button type="button" class="un-b" data-note="${d}" aria-label="Edit note for ${shortDate(d)}">Edit</button>`;
@@ -1259,7 +1260,7 @@ function recapTotals(days,multi){
     kpiCard(T,"Total units picked",all==null?D:fmt(all),"units",`LTC <b>${lt==null?D:fmt(lt)}</b> &middot; Outbound <b>${ot==null?D:fmt(ot)}</b>`),
     kpiCard(T,"Hours worked",uH>0?fmt(uH,uH%1?1:0):D,uH>0?"hrs":"",hoursNote),
     kpiCard(T,"UPH",uph==null?D:fmt(uph,1),uph==null?"":"units per hour",uph==null?"Total units picked \u00f7 hours worked":(multi&&nH<days.length?"Only days with hours entered":"Total units picked \u00f7 hours worked"))],3)
-    +(isAdmin()?recapNotes(days,multi,units):"");
+    +(UPH_NOTES_ON&&isAdmin()?recapNotes(days,multi,units):"");
 }
 function recapNotes(days,multi,units){
   const dayU=d=>{ const u=units(d), h=hoursFor(d); return (u!=null&&h>0)?u/h:null; };
@@ -1510,7 +1511,7 @@ function renderFlash(box){
       <div class="chart-holder" style="height:260px"><canvas id="flUph"></canvas></div>
       <div class="pp-set" id="goalSet" style="margin:8px 0 0">UPH goal: <b>${fmt(g)}</b>${myRole==="admin"?` <button type="button" class="btn" id="goalEdit">Change</button>`:""}</div></div>`;
     const num_=t=>t!=="text";
-    const nt=s.key==="uph"&&isAdmin();   // UPH note column, admins only
+    const nt=UPH_NOTES_ON&&s.key==="uph"&&isAdmin();   // UPH note column, admins only
     html+=`<div class="kpi fl-card" style="--kpi-accent:${s.color}"><div class="fl-wrap"><table class="sched-t fl-t">
       <thead><tr>${s.cols.map(([h,t])=>`<th${num_(t)?' class="n"':""}>${esc(h)}</th>`).join("")}${nt?'<th class="un-col">Note <span class="un-only">admins only</span></th>':""}</tr></thead>
       <tbody>${s.rows.map((r,ri)=>`<tr>${r.map((v,i)=>`<td${num_(s.cols[i][1])?' class="n"':""}>${i===0?`<b>${esc(v)}</b>`:ffmt(v,s.cols[i][1])}</td>`).join("")}${nt?`<td class="un-col">${uphNoteCell(M.days[ri],r[4])}</td>`:""}</tr>`).join("")}</tbody>
@@ -2697,7 +2698,7 @@ function startAdmin(){
   adminOff.push(FB.listen("users",v=>{ USERS=v||{}; redraw(); },fbErr));
   adminOff.push(FB.listen("requests",v=>{ REQUESTS=v||{}; redraw(); },fbErr));
   adminOff.push(FB.listen("tabs",v=>{ TABSETS=v||{}; redraw(); },fbErr));
-  adminOff.push(FB.listen("notes/uph",v=>{ UPHNOTES=v||{}; if(tab==="sum"||tab==="flash") render(); },()=>{}));
+  if(UPH_NOTES_ON) adminOff.push(FB.listen("notes/uph",v=>{ UPHNOTES=v||{}; if(tab==="sum"||tab==="flash") render(); },()=>{}));
 }
 function stopAdmin(){ adminOff.forEach(f=>{ try{ f(); }catch(e){} }); adminOff=[]; ACCESS={}; USERS={}; REQUESTS={}; TABSETS={}; UPHNOTES={}; }
 const who=id=>(USERS[id]&&USERS[id].email)||(REQUESTS[id]&&REQUESTS[id].email)||id;
