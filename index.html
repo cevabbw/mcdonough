@@ -390,6 +390,30 @@ body{background-color:#f3f6fd;
 .wc-n:hover,.wc-n:focus-visible{background:rgba(43,76,155,.1);}
 .wc-t tfoot .wc-n{font-weight:800;}
 .wc-d{white-space:normal!important;min-width:200px;font-size:12px;color:var(--text-dim);}
+
+/* UPH notes (admins only) */
+.un-only{font-size:10px;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:.04em;margin-left:4px;}
+.un-b{background:none;border:1px solid var(--card-border);border-radius:6px;padding:3px 8px;font:inherit;font-size:12px;font-weight:700;color:#2b4c9b;cursor:pointer;white-space:nowrap;}
+.un-b.miss{color:#c0392b;border-color:#e8a8a2;background:#fdf1f0;}
+.un-b:hover,.un-b:focus-visible{background:rgba(43,76,155,.08);}
+.un-t{font-size:12.5px;}
+.fl-t td.un-col,.fl-t th.un-col{min-width:220px;white-space:normal;text-align:left;}
+.un-box{margin-top:12px;}
+.un-row{display:flex;gap:12px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--card-border);}
+.un-row:last-child{border-bottom:none;}
+.un-u{color:var(--text-dim);font-size:12px;}
+.un-by{font-size:11px;color:var(--text-dim);margin:6px 0 0;}
+body.shooting .un-box, body.shooting .un-col{display:none!important;}
+
+/* Notes (WIP Entry / Current WIP) and deleting a scheduled load */
+.note-r{display:grid;grid-template-columns:1fr 32px;gap:6px;margin-bottom:6px;}
+.note-r .am-in{text-align:left;width:100%;}
+.wip-notes ul{margin:4px 0 2px;padding-left:20px;}
+.wip-notes li{padding:3px 0;font-size:14px;}
+.del-pill{margin-left:6px;background:transparent;border:1px solid var(--card-border-light);color:var(--text-dim);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;}
+.del-pill:hover{color:#c0392b;border-color:#c0392b;}
+.del-pill.arm{background:#c0392b;color:#fff;border-color:#c0392b;}
+.sched-t td.dep{white-space:nowrap;}
 </style>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -1075,7 +1099,9 @@ function schedSection(d,F){
   const SL="#e8a33d", wk=weekStart(d), we=addDays(wk,6), today=iso(new Date());
   const day=x=>parseIso(x).toLocaleDateString("en-US",{weekday:"short",month:"numeric",day:"numeric"});
   const dep=(SCHED&&SCHED.departed)||{};
-  const all=SCHED?(SCHED.list||[]).filter(l=>!l.cancelled&&l.exp>=wk).sort((a,b)=>a.exp.localeCompare(b.exp)||String(a.rts||"").localeCompare(String(b.rts||""))):[];
+  const gone=(SCHED&&SCHED.deleted)||{};
+  const twin=l=>!l.rts&&(SCHED.list||[]).some(o=>o.rts&&!o.cancelled&&o.exp===l.exp&&o.kind===l.kind&&(o.store||"")===(l.store||""));
+  const all=SCHED?(SCHED.list||[]).filter(l=>!l.cancelled&&l.exp>=wk&&!gone[l.key]&&!twin(l)).sort((a,b)=>a.exp.localeCompare(b.exp)||String(a.rts||"").localeCompare(String(b.rts||""))):[];
   const done=l=>!!(l.act||dep[l.key]);
   const pill=l=>{
     if(l.act) return `<span class="dep-pill on locked" title="Actual depart date is in the outbound schedule">&#10003; Departed ${esc(day(l.act))}</span>`;
@@ -1101,7 +1127,20 @@ function schedSection(d,F){
   return `<h3 class="dept-h" style="--dept:${SL}">Scheduled loads<small>This week and next week (${esc(shortDate(wk))} \u2013 ${esc(shortDate(addDays(wk,13)))})</small></h3>
     <section class="kpi-grid three dept-grid sched-grid" style="--cols:2">${card("SB2")}${card("BBWD")}${text("BIA",F.bia)}${card("OTHER",F.nonDa)}</section>`;
 }
+let schedDelArm=null;
 function wireSched(box){
+  // Delete takes two clicks (Delete, then Confirm) so a stray click can't remove a load.
+  box.querySelectorAll("[data-sdel]").forEach(b=>{
+    if(schedDelArm===b.dataset.sdel){ b.textContent="Confirm"; b.classList.add("arm"); }
+    b.onclick=()=>{
+      const k=b.dataset.sdel;
+      if(schedDelArm!==k){ schedDelArm=k; render(); setTimeout(()=>{ if(schedDelArm===k){ schedDelArm=null; render(); } },5000); return; }
+      schedDelArm=null; b.disabled=true;
+      // kept as deleted so loading the schedule file again doesn't bring it back
+      FB.update({["schedule/deleted/"+k]:{by:fbUser.name, at:new Date().toISOString()}, ["schedule/loads/"+k]:null, ["schedule/departed/"+k]:null})
+        .then(()=>toast("Load removed from scheduled loads."),e=>{ fbErr(e); b.disabled=false; });
+    };
+  });
   box.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{ schedOpen[b.dataset.open]=!schedOpen[b.dataset.open]; render(); });
   box.querySelectorAll("[data-dep]").forEach(b=>b.onclick=()=>{
     const k=b.dataset.dep, on=b.getAttribute("aria-pressed")!=="true";
@@ -1133,6 +1172,7 @@ function renderRecap(box,days){
     +deptHead(DEPT.ltc,"LTC")+deptGrid([c(DEPT.ltc,"reach"),c(DEPT.ltc,"units"),c(DEPT.ltc,"rph","Reaches per hour")],3)
     +deptHead(DEPT.ob,"Outbound")+deptGrid(ob,ob.length)
     +recapTotals(days,multi);
+  wireUphNotes(box);
 }
 // Hours worked on a day are typed on WIP Entry a later morning. Every day the scorecard has units for gets an hours box:
 // the main box is for the last scorecard day before the entry (Saturday when Saturday was worked), and any earlier
@@ -1181,6 +1221,31 @@ function missingHourDays(d){
   return sortedDates().filter(x=>x<hd&&x>=lo&&hasUnits(x)&&!hoursFor(x,d));
 }
 // Total units picked = LTC units picked + outbound units picked. UPH = total units / hours worked.
+// ---- UPH notes: why a day's UPH missed (admins only; stored at notes/uph/<date>, which only admins can read) ----
+const isAdmin=()=>myRole==="admin";
+function uphNoteCell(d,uph){
+  const n=UPHNOTES[d], miss=uph!=null&&uph<uphGoal();
+  if(n&&n.t) return `<span class="un-t">${esc(n.t)}</span> <button type="button" class="un-b" data-note="${d}" aria-label="Edit note for ${shortDate(d)}">Edit</button>`;
+  return `<button type="button" class="un-b${miss?" miss":""}" data-note="${d}">${miss?"Missed goal \u00b7 add reason":"Add note"}</button>`;
+}
+function uphNoteEdit(d){
+  const n=UPHNOTES[d]||{}, m=document.createElement("div"), back=document.activeElement;
+  m.className="modal-back"; m.id="unModal";
+  m.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="unTitle" style="max-width:520px">
+    <div class="modal-head"><h3 id="unTitle">UPH note &middot; ${esc(longDate(d))}</h3><button type="button" class="close" aria-label="Close">&times;</button></div>
+    <textarea id="unText" class="am-in" rows="4" maxlength="500" style="width:100%;text-align:left;resize:vertical" placeholder="Why UPH was high or low, e.g. picking candles with a low unit count">${esc(n.t||"")}</textarea>
+    ${n.by?`<p class="un-by">Last saved by ${esc(n.by)} ${esc(when(n.at))}</p>`:""}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+      ${n.t?'<button type="button" class="btn warn" id="unDel">Delete</button>':""}<button type="button" class="btn" id="unCancel">Cancel</button><button type="button" class="btn primary" id="unSave">Save</button></div></div>`;
+  const close=()=>{ m.remove(); document.removeEventListener("keydown",k_); if(back&&back.focus) back.focus(); };
+  const k_=e=>{ if(e.key==="Escape") close(); };
+  m.onclick=e=>{ if(e.target===m) close(); }; m.querySelector(".close").onclick=close; m.querySelector("#unCancel").onclick=close;
+  m.querySelector("#unSave").onclick=()=>{ const t=m.querySelector("#unText").value.trim();
+    FB.write("notes/uph/"+d, t?{t, by:(fbUser&&(fbUser.name||fbUser.email))||"", at:Date.now()}:null).then(()=>{ toast(t?"Note saved.":"Note removed."); close(); }).catch(fbErr); };
+  const del=m.querySelector("#unDel"); if(del) del.onclick=()=>FB.write("notes/uph/"+d,null).then(()=>{ toast("Note removed."); close(); }).catch(fbErr);
+  document.addEventListener("keydown",k_); document.body.appendChild(m); m.querySelector("#unText").focus();
+}
+function wireUphNotes(box){ box.querySelectorAll("[data-note]").forEach(b=>b.onclick=()=>uphNoteEdit(b.dataset.note)); }
 function recapTotals(days,multi){
   const T="#e8a33d", L=METRICS.units, O=METRICS.obu;
   const units=d=>{ const a=total(DATA[d],L), b=total(DATA[d],O); return a==null&&b==null?null:(a||0)+(b||0); };
@@ -1193,7 +1258,15 @@ function recapTotals(days,multi){
   return deptHead(T,"Total")+deptGrid([
     kpiCard(T,"Total units picked",all==null?D:fmt(all),"units",`LTC <b>${lt==null?D:fmt(lt)}</b> &middot; Outbound <b>${ot==null?D:fmt(ot)}</b>`),
     kpiCard(T,"Hours worked",uH>0?fmt(uH,uH%1?1:0):D,uH>0?"hrs":"",hoursNote),
-    kpiCard(T,"UPH",uph==null?D:fmt(uph,1),uph==null?"":"units per hour",uph==null?"Total units picked \u00f7 hours worked":(multi&&nH<days.length?"Only days with hours entered":"Total units picked \u00f7 hours worked"))],3);
+    kpiCard(T,"UPH",uph==null?D:fmt(uph,1),uph==null?"":"units per hour",uph==null?"Total units picked \u00f7 hours worked":(multi&&nH<days.length?"Only days with hours entered":"Total units picked \u00f7 hours worked"))],3)
+    +(isAdmin()?recapNotes(days,multi,units):"");
+}
+function recapNotes(days,multi,units){
+  const dayU=d=>{ const u=units(d), h=hoursFor(d); return (u!=null&&h>0)?u/h:null; };
+  const list=multi?days.filter(d=>(UPHNOTES[d]&&UPHNOTES[d].t)||(dayU(d)!=null&&dayU(d)<uphGoal())):days;
+  if(!list.length) return "";
+  return `<div class="kpi un-box" style="--kpi-accent:#e8a33d"><div class="label">UPH notes <span class="un-only">admins only</span></div>
+    ${list.map(d=>`<div class="un-row">${multi?`<b>${esc(shortDate(d))}</b>${dayU(d)!=null?` <span class="un-u">${fmt(dayU(d),1)} UPH</span>`:""}`:""}<div>${uphNoteCell(d,dayU(d))}</div></div>`).join("")}</div>`;
 }
 
 function renderDay(){
@@ -1437,14 +1510,15 @@ function renderFlash(box){
       <div class="chart-holder" style="height:260px"><canvas id="flUph"></canvas></div>
       <div class="pp-set" id="goalSet" style="margin:8px 0 0">UPH goal: <b>${fmt(g)}</b>${myRole==="admin"?` <button type="button" class="btn" id="goalEdit">Change</button>`:""}</div></div>`;
     const num_=t=>t!=="text";
+    const nt=s.key==="uph"&&isAdmin();   // UPH note column, admins only
     html+=`<div class="kpi fl-card" style="--kpi-accent:${s.color}"><div class="fl-wrap"><table class="sched-t fl-t">
-      <thead><tr>${s.cols.map(([h,t])=>`<th${num_(t)?' class="n"':""}>${esc(h)}</th>`).join("")}</tr></thead>
-      <tbody>${s.rows.map(r=>`<tr>${r.map((v,i)=>`<td${num_(s.cols[i][1])?' class="n"':""}>${i===0?`<b>${esc(v)}</b>`:ffmt(v,s.cols[i][1])}</td>`).join("")}</tr>`).join("")}</tbody>
-      ${s.total?`<tfoot><tr>${s.total.map((v,i)=>`<td${num_(s.cols[i][1])?' class="n"':""}>${i===0?esc(v):ffmt(v,s.cols[i][1])}</td>`).join("")}</tr></tfoot>`:""}
+      <thead><tr>${s.cols.map(([h,t])=>`<th${num_(t)?' class="n"':""}>${esc(h)}</th>`).join("")}${nt?'<th class="un-col">Note <span class="un-only">admins only</span></th>':""}</tr></thead>
+      <tbody>${s.rows.map((r,ri)=>`<tr>${r.map((v,i)=>`<td${num_(s.cols[i][1])?' class="n"':""}>${i===0?`<b>${esc(v)}</b>`:ffmt(v,s.cols[i][1])}</td>`).join("")}${nt?`<td class="un-col">${uphNoteCell(M.days[ri],r[4])}</td>`:""}</tr>`).join("")}</tbody>
+      ${s.total?`<tfoot><tr>${s.total.map((v,i)=>`<td${num_(s.cols[i][1])?' class="n"':""}>${i===0?esc(v):ffmt(v,s.cols[i][1])}</td>`).join("")}${nt?'<td class="un-col"></td>':""}</tr></tfoot>`:""}
       </table></div></div>`;
   }
   box.innerHTML=html;
-  wireFlash(M);
+  wireFlash(M); wireUphNotes(box);
   if(window.Chart){
     const col=chartColors(), lab=M.uph.map(r=>r[0]), vals=M.uph.map(r=>r[4]);
     if(charts.flUph) charts.flUph.destroy();
@@ -1920,7 +1994,8 @@ function renderMorning(box,entry){
     ...(uw&&uw.pwp?[kc("#a78bfa","PWP unwaved",fmt(uw.pwp.ltcReaches+uw.pwp.obReaches),"reaches",units(uw.pwp.ltcUnits+uw.pwp.obUnits)+" &middot; not in Total WIP"+cwLine(cw&&cw.pwp))]:[]),
     kc(OB,"Cartons to label slap",z0(F.lsCartons),"",`<b>${z0(F.lsTeams)}</b> teams &times; <b>${z0(F.lsHours)}</b> hrs &middot; loads ready <b>${z0(F.lsLoadsReady)}</b>`),
     notes(OB,"Load concerns",[["",F.lsConcerns]])])}
-  ${schedSection(d,F)}`;
+  ${schedSection(d,F)}
+  ${notesSection(F)}`;
     wireSched(box);
     updateComputed();
     return;
@@ -1976,6 +2051,9 @@ function renderMorning(box,entry){
       ${allocEditor()}
       ${postWaveBox(d)}
     </div>
+    <div class="am-card" style="--acc:#6f9be0"><h3>Notes</h3>
+      ${notesEditor()}
+    </div>
     </div>
   </div>`;
   box.querySelectorAll(".am-in[data-f]").forEach(el=>el.addEventListener("input",()=>{
@@ -1983,7 +2061,7 @@ function renderMorning(box,entry){
     markDraft(current); amStatus();
     if(/^hrs_/.test(f)){ const row=el.closest(".hrs-row"); if(row&&num(el.value)>0) row.classList.remove("need"); updateComputed(); }
   }));
-  wireAlloc(box);
+  wireAlloc(box); wireNotes(box);
   { const pb=document.getElementById("pwBtn"), pi=document.getElementById("pwIn");
     if(pb&&pi){ pb.onclick=()=>pi.click(); pi.addEventListener("change",async e=>{ const f=e.target.files[0]; e.target.value=""; if(f) await loadUnwavedPostFile(f); }); } }
   { const hp=document.getElementById("hrsPrev"), hn=document.getElementById("hrsNow");
@@ -1999,6 +2077,26 @@ function renderMorning(box,entry){
   updateComputed(); amStatus();
 }
 // Oldest allocation: one line per allocation (Date Created, DT, Reason), with Add row / remove.
+// Notes for the day: one line each on WIP Entry, shown as bullets at the bottom of Current WIP when there are any.
+function noteRows(f){ const a=(f&&f.notes)||[]; return (Array.isArray(a)?a:Object.values(a)).map(x=>x==null?"":String(x)); }
+function notesEditor(){
+  const rows=noteRows(amForm), list=rows.length?rows:[""], dis=(canWrite===false||!mdb)?" disabled":"";
+  return `<div class="notes-ed">${list.map((t,i)=>`<div class="note-r">
+      <input class="am-in txt" type="text" maxlength="200" data-nt="${i}" value="${esc(t)}" placeholder="Note" aria-label="Note ${i+1}"${dis}>
+      <button type="button" class="al-x" data-nt-del="${i}" aria-label="Remove note ${i+1}" title="Remove note"${dis}>&times;</button></div>`).join("")}</div>
+    <button type="button" class="btn al-add" id="noteAdd"${dis}>+ Add another note</button>`;
+}
+function wireNotes(box){
+  const rows=()=>{ let a=noteRows(amForm); if(!a.length) a=[""]; amForm.notes=a; return a; };
+  box.querySelectorAll("[data-nt]").forEach(el=>el.addEventListener("input",()=>{ const a=rows(); a[+el.dataset.nt]=el.value; markDraft(current); amStatus(); }));
+  box.querySelectorAll("[data-nt-del]").forEach(b=>b.onclick=()=>{ const a=rows(); a.splice(+b.dataset.ntDel,1); amForm.notes=a; markDraft(current); render(); });
+  const add=document.getElementById("noteAdd");
+  if(add) add.onclick=()=>{ const a=rows(); a.push(""); markDraft(current); render(); const ins=document.querySelectorAll("[data-nt]"); if(ins.length) ins[ins.length-1].focus(); };
+}
+function notesSection(F){
+  const n=noteRows(F).map(t=>t.trim()).filter(Boolean); if(!n.length) return "";
+  return `<h3 class="dept-h" style="--dept:#6f9be0">Notes</h3><div class="kpi wip-notes" style="--kpi-accent:#6f9be0"><ul>${n.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div>`;
+}
 function allocRows(f){ const a=(f&&f.oldestAlloc)||[]; return (Array.isArray(a)?a:Object.values(a)).filter(Boolean); }
 const allocFilled=r=>r&&[r.date,r.dt,r.reason].some(x=>x!=null&&String(x).trim()!=="");
 function postWaveBox(d){
@@ -2395,7 +2493,11 @@ async function loadScheduleFile(f){
     if(!(window.FB&&fbUser&&canWrite)) throw new Error("You need edit access to share the outbound schedule.");
     // Merge: each load in the file updates its own record; loads already saved but not in this file are kept.
     const changes={"schedule/file":f.name,"schedule/loadedAt":new Date().toISOString(),"schedule/loadedBy":fbUser.name};
-    for(const l of loads){ const {key,...rec}=l; changes["schedule/loads/"+key]=JSON.parse(JSON.stringify(rec)); }
+    const gone=(SCHED&&SCHED.deleted)||{}, inFile=new Set(loads.map(l=>l.key));
+    for(const l of loads){ if(gone[l.key]) continue; const {key,...rec}=l; changes["schedule/loads/"+key]=JSON.parse(JSON.stringify(rec)); }
+    // A load saved before it had an RTS # is kept under a stand-in key. Once the file no longer has that row
+    // (it now has an RTS, or was taken off the schedule), the stand-in is removed so it doesn't show twice.
+    for(const l of ((SCHED&&SCHED.list)||[])) if(!l.rts&&!inFile.has(l.key)){ changes["schedule/loads/"+l.key]=null; changes["schedule/departed/"+l.key]=null; }
     await FB.update(changes);
     const wk=weekStart(iso(new Date())), n=loads.filter(l=>!l.cancelled&&l.exp>=wk&&l.exp<=addDays(wk,13)).length;
     toast(`Outbound schedule loaded: ${n} scheduled load${n===1?"":"s"} (SB2, BBWD and other non-DA) this week and next week.`,8000);
@@ -2511,6 +2613,7 @@ async function saveMorning(){
   for(const k of Object.keys(f)) if(/^hrs_\d{8}$/.test(k)&&!(num(f[k])>0)) delete f[k];   // blank hours boxes are not saved
   const al=allocRows(f).filter(allocFilled).map(r=>({date:r.date||"",dt:(r.dt||"").trim(),reason:(r.reason||"").trim()}));
   if(al.length) f.oldestAlloc=al; else delete f.oldestAlloc;
+  const nt=noteRows(f).map(t=>t.trim()).filter(Boolean); if(nt.length) f.notes=nt; else delete f.notes;
   const body={form:f, goals:goalsOf(f), savedAt:new Date().toISOString()};
   const a=autoFor(d), sa=MORNING[d]&&MORNING[d].auto, best=(sa&&(!a||sa.src>a.src))?sa:a;
   if(best) body.auto=best;
@@ -2585,7 +2688,7 @@ window.addEventListener("fb-auth",e=>{
   }, fbErr));
 });
 // ---- Users tab: admins add, approve, change and remove access ----
-let myRole=null, ACCESS={}, USERS={}, REQUESTS={}, TABSETS={}, adminOff=[], removeArm=null;
+let myRole=null, ACCESS={}, USERS={}, REQUESTS={}, TABSETS={}, UPHNOTES={}, adminOff=[], removeArm=null;
 const ROLE_LABEL={view:"View",edit:"Edit",admin:"Admin"};
 function startAdmin(){
   if(adminOff.length) return;
@@ -2594,8 +2697,9 @@ function startAdmin(){
   adminOff.push(FB.listen("users",v=>{ USERS=v||{}; redraw(); },fbErr));
   adminOff.push(FB.listen("requests",v=>{ REQUESTS=v||{}; redraw(); },fbErr));
   adminOff.push(FB.listen("tabs",v=>{ TABSETS=v||{}; redraw(); },fbErr));
+  adminOff.push(FB.listen("notes/uph",v=>{ UPHNOTES=v||{}; if(tab==="sum"||tab==="flash") render(); },()=>{}));
 }
-function stopAdmin(){ adminOff.forEach(f=>{ try{ f(); }catch(e){} }); adminOff=[]; ACCESS={}; USERS={}; REQUESTS={}; TABSETS={}; }
+function stopAdmin(){ adminOff.forEach(f=>{ try{ f(); }catch(e){} }); adminOff=[]; ACCESS={}; USERS={}; REQUESTS={}; TABSETS={}; UPHNOTES={}; }
 const who=id=>(USERS[id]&&USERS[id].email)||(REQUESTS[id]&&REQUESTS[id].email)||id;
 const when=t=>t?new Date(t).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
 function renderUsers(box){
