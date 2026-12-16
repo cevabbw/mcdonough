@@ -2550,10 +2550,13 @@ window.addEventListener("drop",async e=>{
 });
 // --- 3. unwaved loader ---
 // File names from the report script look like "Unwaved Detail 2026-11-25 0457": date and run time.
+const NIGHT_RUN_HOUR=18;   // reports run at or after 6:00 PM belong to the next day
 function fileStamp(name){
   const m=String(name||"").match(/(\d{4})-(\d{2})-(\d{2})[ _]+(\d{2})(\d{2})/); if(!m) return null;
-  const h=+m[4], mi=m[5];
-  return {date:`${m[1]}-${m[2]}-${m[3]}`, hhmm:m[4]+mi, time:`${h%12||12}:${mi} ${h<12?"AM":"PM"}`};
+  const h=+m[4], mi=m[5], date=`${m[1]}-${m[2]}-${m[3]}`, night=h>=NIGHT_RUN_HOUR;
+  // a report run in the evening (night waving) counts toward the next morning
+  return {date, day:night?addDays(date,1):date, at:date+m[4]+mi, hhmm:m[4]+mi,
+    time:`${h%12||12}:${mi} ${h<12?"AM":"PM"}`+(night?` (${shortDate(date)})`:"")};
 }
 // After-wave unwaved report: same file as the morning one, run later in the day. Saved on its own
 // (morning/<date>/unwavedPost) so Current WIP keeps the start-of-shift report; only the Allocation tab uses it.
@@ -2562,7 +2565,7 @@ async function loadUnwavedPostFile(f){
     if(!window.XLSX) throw new Error("The spreadsheet reader didn't load. Check your connection and try again.");
     if(!(canWrite&&mdb)) throw new Error("You need edit access to load files.");
     const d=current, st=fileStamp(f.name);
-    if(st&&st.date!==d) throw new Error(`This report was run on ${shortDate(st.date)}. Switch WIP Entry to that date first.`);
+    if(st&&st.day!==d) throw new Error(`This report is for ${shortDate(st.day)}. Switch WIP Entry to that date first.`);
     // run earlier than the morning report already loaded? Then it's the real morning report.
     const m0=amUW[d]||(MORNING[d]&&MORNING[d].unwaved);
     if(m0&&runLater(fileStamp(m0.file),st)) return loadUnwavedFile(f);
@@ -2576,12 +2579,12 @@ async function loadUnwavedPostFile(f){
 }
 // Morning vs after-wave is decided by the run time in the file name, not by the order the files are loaded:
 // the earlier run is the morning report (Current WIP), the later run is the after-wave report (Allocation tab).
-const runLater=(a,b)=>!!(a&&b&&a.date===b.date&&a.hhmm>b.hhmm);
+const runLater=(a,b)=>!!(a&&b&&a.day===b.day&&a.at>b.at);
 async function loadUnwavedFile(f){
   try{
     if(!window.XLSX) throw new Error("The spreadsheet reader didn't load. Check your connection and try again.");
     const d=current, st=fileStamp(f.name), prev=amUW[d]||(MORNING[d]&&MORNING[d].unwaved), post=MORNING[d]&&MORNING[d].unwavedPost;
-    if(st&&st.date!==d) throw new Error(`This report was run on ${shortDate(st.date)}. Switch WIP Entry to that date first.`);
+    if(st&&st.day!==d) throw new Error(`This report is for ${shortDate(st.day)}. Switch WIP Entry to that date first.`);
     if(prev&&runLater(st,fileStamp(prev.file))) return loadUnwavedPostFile(f);   // later than the morning report: it's the after-wave report
     const wbk=XLSX.read(await f.arrayBuffer(),{type:"array"});
     const r=parseUnwaved(wbk); r.storage=parseOpenLoc(wbk); r.waveCheck=waveCheck(wbk);
