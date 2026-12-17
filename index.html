@@ -375,6 +375,18 @@ body{background-color:#f3f6fd;
 /* After-wave unwaved report */
 .pw-box{margin-top:14px;padding-top:12px;border-top:1px dashed var(--card-border);}
 .pw-h{font-weight:800;font-size:13px;}
+.isd-tl{padding:12px 14px}
+.isd-row{display:flex;align-items:center;gap:10px;height:28px}
+.isd-axrow{height:18px}
+.isd-ax{position:absolute;top:0;transform:translateX(-50%);font-size:12px;color:var(--text-dim);white-space:nowrap}
+.isd-name{width:190px;flex:none;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isd-track{position:relative;flex:1;height:100%}
+.isd-today{position:absolute;top:0;bottom:0;border-left:1.5px dashed var(--text-dim)}
+.isd-bar{position:absolute;top:8px;height:12px;border-radius:3px}
+.isd-lab{position:absolute;top:6px;font-size:12px;color:var(--text-dim);white-space:nowrap}
+.isd-pill{display:inline-block;min-width:34px;text-align:center;padding:1px 8px;border-radius:999px;font-weight:600;color:#fff;background:var(--c)}
+.isd-click{cursor:pointer}.isd-click:hover td{background:rgba(43,76,155,.06)}
+.isd-diff{color:var(--bad);font-weight:600}
 .pw-src{font-size:13px;color:var(--text-dim);background:rgba(43,76,155,.06);border-radius:8px;padding:8px 12px;margin:0 0 10px;}
 .pw-was{font-size:11px;color:var(--text-dim);font-weight:600;}
 .ad-t td.pw-delta{white-space:nowrap;color:var(--text-dim);font-size:12px;}
@@ -491,6 +503,7 @@ onAuthStateChanged(auth, u => window.dispatchEvent(new CustomEvent("fb-auth", {
     <button type="button" class="tab active" data-tab="sum" role="tab">Previous Day Recap</button>
     <button type="button" class="tab" data-tab="am" role="tab">Current WIP</button>
     <button type="button" class="tab" data-tab="alloc" role="tab">Allocation</button>
+    <button type="button" class="tab" data-tab="isd" role="tab">ISD by TT</button>
     <button type="button" class="tab" data-tab="stor" role="tab">Storage Capacity &amp; Utilization</button>
     <button type="button" class="tab" data-tab="ib" role="tab">Inbound</button>
     <button type="button" class="tab" data-tab="ltfc" role="tab">LTFC</button>
@@ -1272,7 +1285,7 @@ function recapNotes(days,multi,units){
 
 function renderDay(){
   pick.value=current;
-  const wipTab=["am","ame","users","stor","alloc"].includes(tab);
+  const wipTab=["am","ame","users","stor","alloc","isd"].includes(tab);
   document.getElementById("dayTitle").textContent=wipTab?longDate(current):rangeLabel();
   const last=latestDate();
   document.getElementById("dataMeta").textContent = last ? `Scorecard data through ${shortDate(last)}, ${last.slice(0,4)}` : "";
@@ -1281,6 +1294,7 @@ function renderDay(){
   if(tab==="flash"){ const w=flashWeek(current); document.getElementById("dayTitle").textContent="Flash: "+shortDate(w.start)+" \u2013 "+shortDate(w.end)+", "+w.end.slice(0,4); renderFlash(box); return; }
   if(tab==="stor"){ document.getElementById("dataMeta").textContent=""; renderStorage(box); return; }
   if(tab==="alloc"){ document.getElementById("dataMeta").textContent=""; renderAllocTab(box); return; }
+  if(tab==="isd"){ document.getElementById("dataMeta").textContent=""; renderIsdTab(box); return; }
   if(tab==="am") document.getElementById("dataMeta").textContent="";
   if(tab==="am"||tab==="ame"){ renderMorning(box,tab==="ame"); return; }
   const keys=TABS[tab], days=viewDays();
@@ -1642,7 +1656,7 @@ async function flashExport(M){
 }
 
 // Tabs a person can see (set per person on the Users tab). null = every tab. Admins always see every tab.
-const TAB_LIST=[["sum","Previous Day Recap"],["am","Current WIP"],["alloc","Allocation"],["stor","Storage Capacity & Utilization"],["ib","Inbound"],["ltfc","LTFC"],["ob","Outbound"],["flash","Flash"],["ame","WIP Entry"]];
+const TAB_LIST=[["sum","Previous Day Recap"],["am","Current WIP"],["alloc","Allocation"],["isd","ISD by TT"],["stor","Storage Capacity & Utilization"],["ib","Inbound"],["ltfc","LTFC"],["ob","Outbound"],["flash","Flash"],["ame","WIP Entry"]];
 const BBW_VIEW={sum:true,am:true,stor:true};
 let myTabs=null;
 function tabAllowed(t){ return t==="users"?myRole==="admin":(myRole==="admin"||!myTabs||!!myTabs[t]); }
@@ -1654,7 +1668,7 @@ function applyTabs(){
 function goTab(t){
   if(t==="sum"&&tab!=="sum"){ rangeKey="prev"; current=recapDay(); }
   else if(t==="flash"&&tab!=="flash") current=recapDay();
-  else if(["am","ame","stor","alloc"].includes(t)&&!["am","ame","stor","alloc"].includes(tab)) current=iso(new Date());
+  else if(["am","ame","stor","alloc","isd"].includes(t)&&!["am","ame","stor","alloc","isd"].includes(tab)) current=iso(new Date());
   setTab(t);
 }
 function setTab(t){
@@ -1686,7 +1700,7 @@ function customChanged(){
 }
 rFromEl.addEventListener("change",customChanged); rToEl.addEventListener("change",customChanged);
 function syncRangeUI(){
-  const wipTab=["am","ame","users","stor","alloc","flash"].includes(tab);
+  const wipTab=["am","ame","users","stor","alloc","isd","flash"].includes(tab);
   document.getElementById("rangeBar").hidden=wipTab;
   document.getElementById("granSeg").hidden=tab==="sum";
   rangeSel.value=rangeKey;
@@ -2051,6 +2065,7 @@ function renderMorning(box,entry){
     <div class="am-card" style="--acc:#e2231a"><h3>Oldest allocation</h3>
       ${allocEditor()}
       ${postWaveBox(d)}
+      ${ttSheetBox()}
     </div>
     <div class="am-card" style="--acc:#6f9be0"><h3>Notes</h3>
       ${notesEditor()}
@@ -2065,6 +2080,8 @@ function renderMorning(box,entry){
   wireAlloc(box); wireNotes(box);
   { const pb=document.getElementById("pwBtn"), pi=document.getElementById("pwIn");
     if(pb&&pi){ pb.onclick=()=>pi.click(); pi.addEventListener("change",async e=>{ const f=e.target.files[0]; e.target.value=""; if(f) await loadUnwavedPostFile(f); }); } }
+  { const tb=document.getElementById("ttBtn"), ti=document.getElementById("ttIn");
+    if(tb&&ti){ tb.onclick=()=>ti.click(); ti.addEventListener("change",async e=>{ const f=e.target.files[0]; e.target.value=""; if(f) await loadTTSheetFile(f); }); } }
   { const hp=document.getElementById("hrsPrev"), hn=document.getElementById("hrsNow");
     if(hp) hp.onclick=()=>{ hrsBack++; render(); };
     if(hn) hn.onclick=()=>{ hrsBack=0; render(); }; }
@@ -2346,6 +2363,136 @@ function pkTable(list,tv,tu){
     <tfoot><tr><td colspan="4">Total</td><td class="n">${fmt(tv)}</td><td class="n">${fmt(tu)}</td><td></td></tr></tfoot></table></div>
 `;
 }
+
+// ---- ISD by TT ----
+// Per-TT totals from the unwaved detail (Outbound = FC reaches except NCV; LTC = LTC reaches + NCV), with articles for the popup.
+function byTTOut(btt){
+  const o={};
+  for(const tt in btt){ const T=btt[tt];
+    o[tt]={...uwSplit(T.z), stores:T.st.size, th:T.th,
+      arts:Object.values(T.a).map(A=>({a:A.a,pk:A.pk,d:A.d,dt:[...A.dt].sort().join(", "),stores:A.st.size,...uwSplit(A.z)}))
+        .sort((x,y)=>(y.obReaches+y.ltcReaches)-(x.obReaches+x.ltcReaches))}; }
+  return o;
+}
+const OUT_BY_DAYS=2;   // a hot ticket has to be out of the building this many days before its in-store date
+// The TT sheet BBW sends ("Ticket Types" tab): Ticket Type / Name / ISD, with "Last Updated" above the header.
+function parseTTSheet(wb){
+  for(const name of wb.SheetNames){
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null});
+    const low=c=>String(c??"").trim().toLowerCase();
+    const hr=rows.findIndex(r=>r&&r.some(c=>low(c)==="ticket type")&&r.some(c=>low(c)==="isd"));
+    if(hr<0) continue;
+    const h=rows[hr].map(low), cT=h.indexOf("ticket type"), cN=h.indexOf("name"), cI=h.indexOf("isd");
+    let updated=null;
+    for(let i=0;i<hr;i++){ const r=rows[i]||[]; const j=r.findIndex(c=>/^last updated/i.test(String(c??"").trim()));
+      if(j>=0){ for(let k=j+1;k<r.length;k++){ const v=typeof r[k]==="number"||r[k] instanceof Date?xlIso(r[k]):null; if(v){ updated=v; break; } } } }
+    const tts={};
+    for(let i=hr+1;i<rows.length;i++){ const r=rows[i]; if(!r) continue;
+      const tt=String(r[cT]??"").trim(); if(!/^\d+$/.test(tt)) continue;
+      const nm=cN>=0?String(r[cN]??"").trim():"", raw=cI>=0?r[cI]:null, iso_=typeof raw==="number"||raw instanceof Date?xlIso(raw):null;
+      const txt=iso_?null:String(raw??"").trim();
+      if(!nm&&!iso_&&!txt) continue;
+      tts[tt]={n:nm||null, isd:iso_, txt:txt||null}; }
+    if(!Object.keys(tts).length) continue;
+    return {updated, tts};
+  }
+  throw new Error("Couldn't find the Ticket Type / ISD columns.");
+}
+async function loadTTSheetFile(f){
+  try{
+    if(!window.XLSX) throw new Error("The spreadsheet reader didn't load. Check your connection and try again.");
+    if(!(canWrite&&mdb)) throw new Error("You need edit access to load files.");
+    const r=parseTTSheet(XLSX.read(await f.arrayBuffer(),{type:"array"})), cur=SETTINGS.ttSheet;
+    if(cur&&cur.updated&&r.updated&&r.updated<cur.updated) throw new Error(`This sheet was updated ${shortDate(r.updated)}, older than the one already loaded (${shortDate(cur.updated)}).`);
+    const body=JSON.parse(JSON.stringify({...r, file:f.name, loadedAt:new Date().toISOString(), by:(fbUser&&fbUser.email)||null}));
+    await FB.write("settings/ttSheet", body);
+    SETTINGS={...SETTINGS, ttSheet:body};
+    toast(`TT sheet loaded${r.updated?" (updated "+shortDate(r.updated)+")":""}: ${Object.keys(r.tts).length} ticket types.`,8000);
+    render();
+  }catch(err){ toast("Couldn't load "+f.name+". "+err.message,12000); }
+}
+function ttSheetBox(){
+  const t=SETTINGS.ttSheet, dis=(canWrite===false||!mdb)?" disabled":"";
+  return `<div class="pw-box"><div class="pw-h">TT sheet (ISD by TT)</div>
+    <p class="modal-note" style="margin:2px 0 8px">${t?`Loaded: <b>${esc(t.file||"TT sheet")}</b>${t.updated?` (updated ${esc(shortDate(t.updated))})`:""}.`:"Not loaded yet."}</p>
+    <button type="button" class="btn${t?"":" primary"}" id="ttBtn"${dis}>${t?"Load updated TT sheet":"Load TT sheet"}</button>
+    <input type="file" id="ttIn" accept=".xlsx,.xlsm,.xls" hidden></div>`;
+}
+// In-store date for one TT. Dates more than 60 days before the sheet's "Last Updated" are taken as next year
+// (the sheet carries January dates with last year's year). "Next Dispatch"/"ASAP" = ASAP; "Treat as TT85" follows TT 85;
+// a range like "12/7 - 12/11" uses its first day.
+function ttIsd(tts,tt,upd,depth){
+  const t=tts[tt]; if(!t) return null;
+  const fix=d=>{ if(upd&&d<addDays(upd,-60)) d=String(+d.slice(0,4)+1)+d.slice(4); return d; };
+  if(t.isd) return {d:fix(t.isd)};
+  const x=t.txt||"";
+  if(/next dispatch|asap/i.test(x)) return {asap:true};
+  const tr=x.match(/treat as tt\s*(\d+)/i); if(tr&&!depth) return ttIsd(tts,tr[1],upd,1);
+  const rg=x.match(/^(\d{1,2})\/(\d{1,2})/);
+  if(rg&&upd) return {d:fix(`${upd.slice(0,4)}-${rg[1].padStart(2,"0")}-${rg[2].padStart(2,"0")}`)};
+  return null;
+}
+function renderIsdTab(box){
+  const d=current, doc=MORNING[d]||{}, am=doc.unwaved, post=doc.unwavedPost, uw=post||am, S=SETTINGS.ttSheet;
+  const srcLine=(post?`<div class="pw-src">After-wave report${post.runAt?` &middot; <b>${esc(post.runAt)}</b>`:""}`
+    :am?`<div class="pw-src">Morning report${fileStamp(am.file)?` &middot; <b>${esc(fileStamp(am.file).time)}</b>`:""}`:`<div class="pw-src">`)
+    +(S&&S.updated?` &middot; TT sheet updated <b>${esc(shortDate(S.updated))}</b>`:"")+`</div>`;
+  if(!S){ box.innerHTML=`<div class="empty"><h3>No TT sheet loaded</h3><p>Load the TT sheet on WIP Entry.</p></div>`; return; }
+  if(!uw){ box.innerHTML=srcLine+`<div class="empty"><h3>No unwaved report for ${shortDate(d)}</h3><p>Load the unwaved report on WIP Entry.</p></div>`; return; }
+  if(!uw.byTT){ box.innerHTML=srcLine+`<div class="empty"><h3>Load the unwaved report again</h3><p>This report was loaded before ISD by TT existed.</p></div>`; return; }
+  const rows=[];
+  for(const tt in uw.byTT){ const v=uw.byTT[tt], I=ttIsd(S.tts,tt,S.updated); if(!I) continue;
+    const tot=v.obReaches+v.ltcReaches; if(!tot) continue;
+    const out=I.asap?null:addDays(I.d,-OUT_BY_DAYS), left=I.asap?null:Math.round((parseIso(out)-parseIso(d))/864e5);
+    const st=I.asap||left<0?"late":left<=2?"due":left<=7?"week":"later";
+    rows.push({tt,v,I,out,left,st,tot,name:(S.tts[tt]&&S.tts[tt].n)||""}); }
+  rows.sort((a,b)=>(b.I.asap?1:0)-(a.I.asap?1:0)||(a.out||"").localeCompare(b.out||"")||b.tot-a.tot);
+  if(!rows.length){ box.innerHTML=srcLine+`<div class="empty"><h3>No hot tickets unwaved</h3><p>Nothing on this report has an in-store date on the TT sheet.</p></div>`; return; }
+  const COL={late:"#e2231a",due:"#f07c1a",week:"#e8a33d",later:"#1f9d5a"};
+  const B=k=>rows.filter(r=>r.st===k), card=(k,label)=>{ const L=B(k), t=L.reduce((s,r)=>s+r.tot,0);
+    return kpiCard(COL[k],label,fmt(t),"reaches",L.length?"TT "+L.map(r=>esc(r.tt)).join(", "):"&nbsp;"); };
+  let h=srcLine+deptGrid([card("late","Past out-by date or ASAP"),card("due","Out by in 0\u20132 days"),card("week","Out by in 3\u20137 days"),card("later","Later")],4);
+  // timeline: a bar from today to each TT's out-by date
+  const dates=rows.filter(r=>r.out).map(r=>r.out).concat([d]).sort(), lo=addDays(dates[0],-1), hi=addDays(dates[dates.length-1],2);
+  const span=Math.max(1,(parseIso(hi)-parseIso(lo))/864e5), pos=x=>((parseIso(x)-parseIso(lo))/864e5)/span*78;   // leave room on the right for the labels
+  const tP=pos(d), md=x=>{ const t=parseIso(x); return (t.getMonth()+1)+"/"+t.getDate(); };
+  h+=deptHead("#2b4c9b","Timeline to out-by date")+`<div class="kpi isd-tl" style="--kpi-accent:#2b4c9b">
+    <div class="isd-row isd-axrow"><div class="isd-name"></div><div class="isd-track"><span class="isd-ax" style="left:${tP}%">Today ${md(d)}</span></div></div>
+    ${rows.map(r=>{ const c=COL[r.st], end=r.I.asap?tP:pos(r.out);
+      const bar=r.I.asap?`<i class="isd-bar" style="left:calc(${tP}% - 4px);width:8px;background:${c}"></i>`
+        :`<i class="isd-bar" style="left:${Math.min(tP,end)}%;width:${Math.max(.8,Math.abs(end-tP))}%;background:${c}"></i>`;
+      const lab=r.I.asap?"ASAP":`${md(r.out)} &middot; ${r.left<0?(-r.left)+" day"+(r.left===-1?"":"s")+" late":r.left===0?"today":r.left+" day"+(r.left===1?"":"s")}`;
+      return `<div class="isd-row"><div class="isd-name"><b>${esc(r.tt)}</b> ${esc(r.name)}</div><div class="isd-track"><i class="isd-today" style="left:${tP}%"></i>${bar}
+        <span class="isd-lab" style="left:${Math.max(tP,end)+1}%">${lab}</span></div></div>`; }).join("")}
+  </div>`;
+  const thList=r=>{ const ks=Object.keys(r.v.th||{}).sort(); if(!ks.length) return "\u2014";
+    return ks.map(k=>`<span class="${r.I.d&&k!==r.I.d?"isd-diff":""}">${esc(md(k))}</span>`).join(", "); };
+  const T=rows.reduce((t,r)=>({ob:t.ob+r.v.obReaches,lt:t.lt+r.v.ltcReaches,u:t.u+r.v.obUnits+r.v.ltcUnits}),{ob:0,lt:0,u:0});
+  h+=deptHead("#e2231a","Hot tickets unwaved")+`<div class="kpi alloc-sum" style="--kpi-accent:#e2231a"><div class="sched-wrap" style="padding:0"><table class="sched-t isd-t">
+    <thead><tr><th>TT</th><th>Name</th><th>ISD</th><th>Out by</th><th class="n">Days</th><th class="n">Outbound</th><th class="n">LTC</th><th class="n">Total reaches</th><th class="n">Units</th><th class="n">Stores</th><th class="n">Articles</th><th style="text-align:left">Report ISD</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr class="isd-click" data-tt="${esc(r.tt)}" tabindex="0"><td><b>${esc(r.tt)}</b></td><td>${esc(r.name)}</td>
+      <td>${r.I.asap?esc(S.tts[r.tt].txt||"ASAP"):esc(md(r.I.d))}</td><td>${r.out?esc(md(r.out)):"\u2014"}</td>
+      <td class="n"><span class="isd-pill" style="--c:${COL[r.st]}">${r.I.asap?"ASAP":r.left}</span></td>
+      <td class="n">${fmt(r.v.obReaches)}</td><td class="n">${fmt(r.v.ltcReaches)}</td><td class="n"><b>${fmt(r.tot)}</b></td>
+      <td class="n">${fmt(r.v.obUnits+r.v.ltcUnits)}</td><td class="n">${fmt(r.v.stores)}</td><td class="n">${fmt(r.v.arts.length)}</td><td>${thList(r)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="5">Total</td><td class="n">${fmt(T.ob)}</td><td class="n">${fmt(T.lt)}</td><td class="n">${fmt(T.ob+T.lt)}</td><td class="n">${fmt(T.u)}</td><td></td><td></td><td></td></tr></tfoot></table></div></div>`;
+  box.innerHTML=h;
+  box.querySelectorAll(".isd-click").forEach(tr=>{ const go=()=>isdPop(rows.find(r=>r.tt===tr.dataset.tt));
+    tr.onclick=go; tr.onkeydown=e=>{ if(e.key==="Enter") go(); }; });
+}
+function isdPop(r){
+  const L=r.v.arts, tot=L.reduce((t,a)=>({ob:t.ob+a.obReaches,lt:t.lt+a.ltcReaches,u:t.u+a.obUnits+a.ltcUnits}),{ob:0,lt:0,u:0});
+  const m=document.createElement("div"), back=document.activeElement; m.className="modal-back"; m.id="isdModal";
+  m.innerHTML=`<div class="modal ad-modal" role="dialog" aria-modal="true" aria-labelledby="isdTitle">
+    <div class="modal-head"><h3 id="isdTitle">TT ${esc(r.tt)} ${esc(r.name)} <small>${fmt(L.length)} article${L.length===1?"":"s"} &middot; ${fmt(r.tot)} reaches</small></h3><button type="button" class="close" aria-label="Close">&times;</button></div>
+    <div class="sched-wrap" style="padding:0"><table class="sched-t ad-sub"><thead><tr><th>Article</th><th>Description</th><th>PK</th><th>DT</th><th class="n">Outbound</th><th class="n">LTC</th><th class="n">Units</th><th class="n">Stores</th></tr></thead>
+    <tbody>${L.map(a=>`<tr><td><b>${esc(a.a)}</b></td><td>${esc(a.d)}</td><td>${esc(a.pk)}</td><td>${esc(a.dt)}</td><td class="n">${fmt(a.obReaches)}</td><td class="n">${fmt(a.ltcReaches)}</td><td class="n">${fmt(a.obUnits+a.ltcUnits)}</td><td class="n">${fmt(a.stores)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="4">Total</td><td class="n">${fmt(tot.ob)}</td><td class="n">${fmt(tot.lt)}</td><td class="n">${fmt(tot.u)}</td><td></td></tr></tfoot></table></div></div>`;
+  const close=()=>{ m.remove(); document.removeEventListener("keydown",k_); if(back&&back.focus) back.focus(); };
+  const k_=e=>{ if(e.key==="Escape") close(); };
+  m.onclick=e=>{ if(e.target===m) close(); }; m.querySelector(".close").onclick=close;
+  document.addEventListener("keydown",k_); document.body.appendChild(m); m.querySelector(".close").focus();
+}
 function wcPop(src,dt,key){
   const wc=src.waveCheck, rows=[];
   for(const x of wc.articles){ if(key!=="can"&&x.reason!==key) continue; const sp=wcSplit(x);
@@ -2374,7 +2521,7 @@ function parseUnwaved(wb){
     if(hr<0) continue;
     const h=rows[hr].map(c=>String(c??"").trim()), ix=k=>h.indexOf(k);
     if(["FCReaches","FCUnits","LTCReaches","LTCUnits"].some(k=>ix(k)<0)) continue;
-    const all=uwZero(), t90=uwZero(), t85=uwZero(), pwp=uwZero(), bd={}; let n=0, nP=0;
+    const all=uwZero(), t90=uwZero(), t85=uwZero(), pwp=uwZero(), bd={}, btt={}; let n=0, nP=0;
     for(let i=hr+1;i<rows.length;i++){
       const r=rows[i]; if(!r) continue;
       const dt=String(r[ix("DT")]??"").trim().toUpperCase(); if(!dt) continue; // skips the typed-in totals row
@@ -2384,11 +2531,18 @@ function parseUnwaved(wb){
       if(tt==="90") uwAdd(t90,dt,g("FCReaches"),g("FCUnits"),g("LTCReaches"),g("LTCUnits"));
       if(tt==="85") uwAdd(t85,dt,g("FCReaches"),g("FCUnits"),g("LTCReaches"),g("LTCUnits"));
       if(tt==="50"||tt==="55"){ nP++; uwAdd(pwp,dt,g("FCReaches"),g("FCUnits"),g("LTCReaches"),g("LTCUnits")); }
+      if(tt){ const cs=k=>ix(k)>=0?String(r[ix(k)]??"").trim():"";
+        const T=btt[tt]=btt[tt]||{z:uwZero(),st:new Set(),th:{},a:{}}, art=cs("Article")||"?", pk=cs("Pk"), ak=art+"|"+pk;
+        uwAdd(T.z,dt,g("FCReaches"),g("FCUnits"),g("LTCReaches"),g("LTCUnits")); T.st.add(cs("Store"));
+        const th=cs("Themes").match(/ISD\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i);
+        if(th){ const k=`${th[3]}-${th[1].padStart(2,"0")}-${th[2].padStart(2,"0")}`; T.th[k]=(T.th[k]||0)+g("FCReaches")+g("LTCReaches"); }
+        const A=T.a[ak]=T.a[ak]||{a:art,pk,d:cs("Description"),z:uwZero(),st:new Set(),dt:new Set()};
+        uwAdd(A.z,dt,g("FCReaches"),g("FCUnits"),g("LTCReaches"),g("LTCUnits")); A.st.add(cs("Store")); A.dt.add(dt); }
       const dc=ix("DateCreated")>=0?xlIso(r[ix("DateCreated")]):null;
       if(dc) uwAdd(bd[dc]=bd[dc]||uwZero(),dt,g("FCReaches"),g("FCUnits"),g("LTCReaches"),g("LTCUnits"));
     }
     if(!n) throw new Error("The report has no detail rows.");
-    return {...uwSplit(all), rows:n, tt90:ix("TT")>=0?uwSplit(t90):null, tt85:ix("TT")>=0?uwSplit(t85):null, pwp:nP?uwSplit(pwp):null, byDate:byDateOut(bd)||parseAllocByDate(wb), oldDate:parseOldDate(wb), from:name};
+    return {...uwSplit(all), rows:n, byTT:ix("TT")>=0?byTTOut(btt):null, tt90:ix("TT")>=0?uwSplit(t90):null, tt85:ix("TT")>=0?uwSplit(t85):null, pwp:nP?uwSplit(pwp):null, byDate:byDateOut(bd)||parseAllocByDate(wb), oldDate:parseOldDate(wb), from:name};
   }
   // 2) only the pivot ("Pivot Table"): DT is filled in on the first row of each group
   for(const name of wb.SheetNames){
@@ -2837,7 +2991,7 @@ function startData(){
     if(tab==="ame"&&amDrafts[current]){ amStatus(); return; }
     if(tab==="am"||tab==="ame") render();
   }, fbErr));
-  fbOff.push(FB.listen("settings", v=>{ SETTINGS=v||{}; if(tab==="stor"||tab==="flash") render(); }, fbErr));
+  fbOff.push(FB.listen("settings", v=>{ SETTINGS=v||{}; if(tab==="stor"||tab==="flash"||tab==="isd") render(); }, fbErr));
   fbOff.push(FB.listen("morning", v=>{
     MORNING=v||{};
     if(tab==="ame"&&amDrafts[current]){ updateComputed(); amStatus(); return; } // never wipe what someone is typing
